@@ -1,6 +1,7 @@
 # local folders
 notes/
 archive/
+__pycache__/
 
 # latex
 *.bbl
