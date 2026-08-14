@@ -1,0 +1,2417 @@
+%%
+%% Copyright 2007-2024 Elsevier Ltd
+%%
+%% This file is part of the 'Elsarticle Bundle'.
+%% ---------------------------------------------
+%%
+%% It may be distributed under the conditions of the LaTeX Project Public
+%% License, either version 1.3 of this license or (at your option) any
+%% later version.  The latest version of this license is in
+%%    http://www.latex-project.org/lppl.txt
+%% and version 1.3 or later is part of all distributions of LaTeX
+%% version 1999/12/01 or later.
+%%
+\documentclass[12pt]{elsarticle}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{booktabs}
+%\usepackage{hyperref}
+\graphicspath{{./},{figures/}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+% --- Project macros -------------------------------------------------
+\providecommand{\dif}{\mathop{}\!\mathrm{d}}
+\providecommand{\Ex}[2]{\mathbb{E}_{#1}\!\left[#2\right]}
+\providecommand{\Var}[2]{\mathbb{V}_{#1}\!\left[#2\right]}
+\providecommand{\Cov}[2]{\mathbb{C}_{#1}\!\left[#2\right]}
+\providecommand{\ent}[1]{H\!\left[\, #1\right]}
+\providecommand{\KL}[2]{D_{\text{KL}}\big[#1 \,\|\, #2\big]}
+\newcommand\given[1][]{\,#1\vert\,}
+
+% Parametric distributions. Single calligraphic letters where one suffices:
+% \mathcal{N} Gaussian, \mathcal{G} gamma, \mathcal{P} Poisson, \mathcal{T}
+% Student-t, \mathcal{B} binomial. The four below need a second letter; it is set
+% upright because \mathcal is only defined for uppercase, so \mathcal{Be} would
+% render as a stray glyph rather than as "Be".
+\providecommand{\Bet}{\mathcal{B}\mathrm{e}}
+\providecommand{\Bpr}{\mathcal{B}\mathrm{p}}
+\providecommand{\NBin}{\mathcal{NB}\mathrm{in}}
+\providecommand{\Expo}{\mathcal{E}\mathrm{x}}
+
+% Complex-valued members. All letters are uppercase, so \mathcal suffices, and the
+% conjugate transpose is set upright to distinguish it from an index named H.
+\providecommand{\CN}{\mathcal{CN}}
+\providecommand{\CMN}{\mathcal{CMN}}
+\providecommand{\CIW}{\mathcal{CIW}}
+\providecommand{\Hermitian}{\mathsf{H}}
+
+\usepackage{lineno}
+\linenumbers
+
+\journal{Signal Processing Open}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{
+%A class of fast active sensors from controllable exponential families
+%Active sensing in conjugate exponential families: a catalogue of closed forms
+Active sensing with controllable exponential families: a catalogue
+}
+
+\author{Wouter M. Kouw} %% Author name
+
+%% Author affiliation
+\affiliation{organization={Department of Electrical Engineering, TU Eindhoven},%Department and Organization
+            addressline={Groene Loper 3},
+            city={Eindhoven},
+            postcode={5612 AE},
+            country={Netherlands}}
+
+%% Abstract
+\begin{abstract}
+An active sensor must commit to a measurement before seeing what that measurement
+returns, and the Bayesian criteria used to make that commitment are, almost without
+exception, functionals of one object: the posterior predictive distribution of the
+observation the candidate action would produce. Computing that object generically
+requires nested Monte Carlo, which is quadratic in cost and biased in the inner
+sample count. A substantial part of applied practice avoids the problem by working
+with models in which the predictive is available in closed form, namely exponential
+family likelihoods with conjugate priors in which the sensing action enters the
+natural parameter. Those models have been discovered and re-discovered
+independently in radar waveform design, adaptive astronomy, chemical plume search,
+psychophysics, dose finding, sequencing and wireless pilot design, each time under
+local names and with local notation. This paper collects them. We define the class
+by the requirement that the action leave the conjugate update intact, organise it by
+which coordinate of that update the action moves --- the direction of the
+sufficient-statistic increment or the magnitude of the pseudo-count increment ---
+and catalogue eight members together with their closed-form acquisition criteria and
+the literatures that use them. Each member is accompanied by a small benchmark
+against the acquisition algorithms in use for that case, scored on held-out
+predictive loss and on wall-clock decision time over thirty environments. The
+comparisons are reported as measured, including the cases where a cheaper or a
+model-free competitor is not distinguishable from the exact criterion, and the one
+case where a grid-based method outside the class costs no more than a closed form
+inside it.
+\end{abstract}
+
+%%Graphical abstract
+\begin{graphicalabstract}
+%\includegraphics{grabs}
+\end{graphicalabstract}
+
+%%Research highlights
+\begin{highlights}
+\item A single class collects the active-sensing models whose posterior predictive is
+available in closed form: exponential family likelihoods, conjugate priors, and an
+action entering the natural parameter.
+\item Members are organised by which coordinate of the conjugate update the action
+moves, which fixes what the action controls and what an acquisition criterion costs.
+\item Eight members are catalogued with their closed-form entropies, information
+gains and variance decompositions, and matched to the literatures that use them.
+\item Each member carries a benchmark against the acquisition algorithms used for
+that case, scored on held-out predictive loss and wall-clock decision time.
+\item Results are reported as measured, including every member in which a criterion up
+to eighty times cheaper than exact information gain is not distinguishable from it.
+\end{highlights}
+
+%% Keywords, in alphabetical order
+\begin{keyword}
+active sensing \sep Bayesian experimental design \sep conjugate prior \sep
+data acquisition \sep expected information gain \sep exponential family \sep
+posterior predictive distribution
+\end{keyword}
+
+\end{frontmatter}
+
+% =====================================================================
+
+\section{Introduction}
+\label{sec:intro}
+
+Active sensors choose where and when to sense next in order to gather information
+about an unknown environment as efficiently as possible
+\citep{kreucher2005sensor, yu2009active, yang2016theoretical}. A radar allocates dwell
+time across a surveillance volume; a spectrometer chooses integration times; a mobile
+detector chooses where to stop and for how long; a sequencing run allocates read
+depth across libraries; a wireless link decides how much of its frame to spend on
+pilot symbols. In each case the budget is finite, the candidate measurements differ
+in what they cost and in what they reveal, and the system must commit to an action
+\emph{before} seeing the data that action acquires. That last feature is what makes
+sensing a design problem rather than an estimation problem: the quantity to be
+maximised is an expectation over data that does not exist yet.
+
+The Bayesian formulation scores each candidate action by the expected utility of the
+data it would produce \citep{lindley1956measure, chaloner1995bayesian}. Taking the
+utility to be information about the unknown yields expected information gain, and a
+family of related criteria follows by varying either the target or the utility
+\citep{mackay1992information, houlsby2011bald, smith2023prediction, parr2024active}.
+Modern
+treatments of the computational problem are given by \citet{ryan2016review},
+\citet{rainforth2024modern} and \citet{huan2024optimal}; the classical treatment of
+data acquisition through analytic marginals is older still \citep{raiffa2000applied}.
+
+Nearly every criterion in use is a functional of one object, the posterior predictive
+distribution of the observation that a candidate action would produce,
+%
+\begin{equation}
+    \label{eq:predictive}
+    p(y \given u, \mathcal{D}) = \int p(y \given \theta, u) \, p(\theta \given \mathcal{D}) \dif \theta \,,
+\end{equation}
+%
+where $u$ is the action, $y$ the resulting observation, $\theta$ the unknown and
+$\mathcal{D}$ the data so far. Maximum entropy sampling scores
+$\ent{p(y \given u,\mathcal{D})}$ \citep{sebastiani2000maximum}; expected information
+gain scores $I(\theta; y \given u)$, equivalently
+$\ent{p(y \given u,\mathcal{D})} - \Ex{p(\theta \given \mathcal{D})}{\ent{p(y \given \theta,u)}}$;
+prediction-oriented criteria change the target but keep the same object
+\citep{smith2023prediction}; variance and expected-improvement criteria are
+functionals of its first two moments.
+
+The difficulty is that \eqref{eq:predictive} is an integral, and the criteria are
+expectations of divergences between such integrals. The generic estimator is
+therefore nested Monte Carlo, quadratic in cost and biased at order $1/M$ in the
+inner sample count \citep{rainforth2018nesting, ryan2016review}. Practitioners
+substitute Gaussian approximations, variational bounds, or cheaper heuristics such
+as maximising predictive entropy or predictive variance, and whether a given
+substitution is harmless is normally settled case by case by simulation.
+
+A large part of applied practice sidesteps this entirely, by working with models in
+which \eqref{eq:predictive} is available in closed form. The recipe is always the
+same: an exponential family likelihood, a conjugate prior, and a sensing action that
+enters the natural parameter without breaking conjugacy. Under those conditions the
+predictive is a ratio of two prior normalising constants, every criterion above is an
+elementary function or a one-dimensional sum, and the acquisition step becomes
+arithmetic. The recipe has been found independently many times. It is the analytic
+core of information-based radar waveform design \citep{bell1993information,
+kershaw1994optimal}, of Bayesian adaptive exploration in astronomy
+\citep{loredo2004bayesian}, of infotaxis and its relatives in chemical plume search
+\citep{vergassola2007infotaxis, hutchinson2018entrotaxis}, of adaptive psychometric
+testing \citep{watson1983quest, kontsevich1999bayesian}, of model-based dose finding
+\citep{oquigley1990continual}, of depth allocation in sequencing
+\citep{love2014moderated}, and of training-sequence design for coherent channels
+\citep{biguesh2006training}. Each community writes the same conjugate update in its
+own notation, derives the closed forms it needs, and validates its criterion choice
+against local baselines.
+
+\paragraph{What this paper does}
+This is a catalogue. We define the class of exponential family sensing models in
+which an input variable affects sensing while preserving conjugacy
+(Section~\ref{sec:class}); we organise that class by \emph{which coordinate of the
+conjugate update} the action moves, which turns out to fix both what the action
+controls and what an exact acquisition costs; and we then work through the members
+one at a time (Section~\ref{sec:members}). Each member subsection states the model
+and its closed forms, surveys the literature that performs active sensing with it,
+and reports a small benchmark against the acquisition algorithms actually used for
+that case, scored on held-out prediction error and on wall-clock decision time.
+Section~\ref{sec:discussion} draws the patterns together and states the boundary of
+the class.
+
+\paragraph{What this paper does not do}
+It does not propose a new acquisition criterion or a new sensing algorithm. It does
+not claim that membership in the class makes a method better: membership decides only
+whether a criterion is available \emph{exactly} rather than by approximation. In every
+benchmark below, the cheapest criterion measured is statistically indistinguishable
+from exact expected information gain, at up to eighty times lower decision cost; in one
+member random action selection is not distinguishable from any active criterion; and in
+one comparison a grid-based method outside the class costs no more per decision than a
+closed form inside it. Those outcomes are reported as measured.
+
+\paragraph{Criteria and models are separate choices}
+Named active sensing methods factor into two components: an \emph{acquisition
+criterion} and an \emph{observation model} with its posterior representation.
+Table~\ref{tab:map} carries out that factorisation for the methods cited in this
+paper, and two things follow from it. First, the criteria in current use are few, and
+all of them appear in Section~\ref{sec:criteria}; what varies between named methods
+is overwhelmingly the model and the posterior representation, not the objective.
+Second, membership in the class of Section~\ref{sec:class} is a property of the model
+alone. The upper block of the table lists models with an analytic marginal;
+infotaxis and entrotaxis maintain a grid or particle posterior for which none exists,
+so the same two criteria must be approximated from the belief itself.
+
+\begin{table}[htb]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{8pt}
+    \centering
+    \scriptsize
+    \caption{Named methods factored into the criterion they optimise and the model they
+    optimise it on. The criteria are those catalogued in Section~\ref{sec:criteria}.
+    The models are members of the class of Section~\ref{sec:class} only when the action
+    preserves conjugacy, and the final column records which. Where a method is listed as
+    a criterion only, it is defined for any model and inherits whichever column applies.}
+    \vspace{5pt}
+    \label{tab:map}
+    \begin{tabular}{@{}llll@{}}
+        \toprule
+        Method & Criterion & Observation model & Member? \\
+        \midrule
+        Bayesian $D$-optimal design \citep{chaloner1995bayesian}
+            & $D$-optimality & Gaussian linear, conjugate & yes, \S\ref{sec:mem_gaussian} \\
+        Information-based data selection \citep{mackay1992information}
+            & information gain & Gaussian linear, conjugate & yes, \S\ref{sec:mem_gaussian} \\
+        Waveform design \citep{bell1993information}
+            & mutual information & complex Gaussian, conjugate & yes, \S\ref{sec:mem_complex} \\
+        Pilot design \citep{biguesh2006training}
+            & (fixed by convention) & complex Gaussian, conjugate & yes, \S\ref{sec:mem_complex} \\
+        Adaptive exploration \citep{loredo2004bayesian}
+            & information gain & Poisson counts, exposure & yes, \S\ref{sec:mem_poisson} \\
+        QUEST, $\Psi$-method \citep{watson1983quest, kontsevich1999bayesian}
+            & information gain & binomial, trial count & yes, \S\ref{sec:mem_binomial} \\
+        Depth allocation \citep{love2014moderated}
+            & (fixed by convention) & negative binomial, exposure & yes, \S\ref{sec:mem_poisson} \\
+        \midrule
+        BALD \citep{houlsby2011bald}
+            & information gain & any & criterion only \\
+        Maximum entropy sampling \citep{sebastiani2000maximum}
+            & predictive entropy & any & criterion only \\
+        EPIG \citep{smith2023prediction}
+            & predictive information gain & any & criterion only \\
+        \midrule
+        Infotaxis \citep{vergassola2007infotaxis}
+            & information gain & Poisson counts, grid belief & no, non-conjugate \\
+        Entrotaxis \citep{hutchinson2018entrotaxis}
+            & predictive entropy & Poisson counts, particle belief & no, non-conjugate \\
+        Radiological search \citep{ristic2010information}
+            & information gain & Poisson counts, particle belief & no, non-conjugate \\
+        Heteroscedastic BO \citep{griffiths2019heteroscedastic}
+            & noise-penalised improvement & heteroscedastic GP & no, conditional only \\
+        Heteroscedastic IDS \citep{kirschner2018information}
+            & information ratio & linear bandit, action noise & no \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\paragraph{Notation}
+Write $u \in \mathcal{U}$ for an action, $y$ for the resulting observation and
+$\theta$ for the unknown quantity. Given data $\mathcal{D}$, a sensing policy scores
+each candidate and takes a maximiser. A \emph{channel} is an independent copy of the
+parameter with its own prior --- a source, a user, a library, a stimulus condition ---
+and $\mathcal{S}$ denotes the candidate set of (channel, action) pairs a sensing
+system actually ranks. Parametric distributions are named by a calligraphic letter,
+with the variable separated from the parameters by a conditioning bar: $\mathcal{N}$
+for the Gaussian, $\mathcal{G}$ for the gamma, $\mathcal{P}$ for the Poisson,
+$\mathcal{T}$ for the Student-$t$ and $\mathcal{B}$ for the binomial, and $\Bet$,
+$\Bpr$, $\NBin$ and $\Expo$ for the beta, beta-prime, negative binomial and
+exponential.
+
+% =====================================================================
+
+\section{The class: exponential families with a sensing input}
+\label{sec:class}
+
+This section fixes what it means for an input variable to affect sensing without
+destroying the closed form, states the acquisition criteria that the members of
+Section~\ref{sec:members} all inherit, and records the few structural facts that make
+the catalogue readable. Nothing here is deep; it is the shared machinery that keeps
+the member subsections short.
+
+\subsection{Observation model and conjugate update}
+\label{sec:class_conjugate}
+
+Let the observation model be an exponential family whose natural parameter is a known
+function $\eta(\theta, u)$ of the unknown $\theta$ and the action $u$,
+%
+\begin{equation}
+    \label{eq:expfam}
+    p(y \given \theta, u) = h(y) \exp\big(\eta(\theta, u)^{\top} T(y) - A(\eta(\theta, u))\big) \,,
+\end{equation}
+%
+with sufficient statistic $T(y)$ and log-partition $A$. Take first the action-free
+case in which the unknown is the natural parameter itself, $\eta(\theta, u) = \theta$.
+The conjugate prior of \citet{diaconis1979conjugate} is then
+%
+\begin{equation}
+    \label{eq:dyprior}
+    p(\theta \given \chi, \nu) = \frac{1}{M(\chi, \nu)} \exp\big(\chi^{\top} \theta - \nu A(\theta)\big) \,,
+    \qquad
+    M(\chi, \nu) = \int \exp\big(\chi^{\top} \theta - \nu A(\theta)\big) \dif \theta \,,
+\end{equation}
+%
+under which observing $y$ sends $(\chi, \nu)$ to $(\chi + T(y), \nu + 1)$ and the
+predictive \eqref{eq:predictive} is a ratio of prior normalising constants,
+%
+\begin{equation}
+    \label{eq:conjugate_predictive}
+    p(y \given \chi, \nu) = h(y) \, \frac{M\big(\chi + T(y), \, \nu + 1\big)}{M(\chi, \nu)} \,.
+\end{equation}
+%
+Equation~\eqref{eq:conjugate_predictive} is the \emph{analytic marginal} on which
+everything in this paper depends. That a conjugate model has one is standard
+\citep{gutierrez1997exponential, rainforth2024modern}. What the catalogue is
+organised around is the question a sensing problem adds to it: an action is not part
+of a model, but a knob that changes the model at every setting, so the relevant
+question is not whether the observation family has a conjugate prior but which part
+of the update \eqref{eq:conjugate_predictive} the action is able to move while
+leaving conjugacy intact at every value the action can take.
+
+\subsection{Where the action enters}
+\label{sec:class_action}
+
+Write the pair $(\chi, \nu)$ as the state of the predictive. An action that preserves
+the form \eqref{eq:conjugate_predictive} does so by changing the increment that an
+observation adds to that state, so it is the increment, rather than the action space,
+that should be classified.
+
+\begin{definition}[Conjugacy-preserving sensing action]
+    \label{def:action}
+    An action $u \in \mathcal{U}$ is \emph{conjugacy-preserving} if the likelihood it
+    induces can be written
+    %
+    \begin{equation}
+        \label{eq:action_lik}
+        p(y \given \theta, u) = h_{u}(y) \exp\big(\theta^{\top} T_{u}(y) - \kappa(u) A(\theta)\big) \,,
+    \end{equation}
+    %
+    so that the family \eqref{eq:dyprior} stays conjugate, with the update
+    %
+    \begin{equation}
+        \label{eq:increment}
+        (\chi, \nu) \longmapsto \big(\chi + T_{u}(y), \; \nu + \kappa(u)\big) \,.
+    \end{equation}
+    %
+    The action space $\mathcal{U}$ is conjugacy-preserving if this holds at every $u$
+    it contains. The \emph{increment law} of an action is the joint law of
+    $\big(T_{u}(y), \kappa(u)\big)$ under the predictive
+    \eqref{eq:conjugate_predictive}.
+\end{definition}
+
+Definition~\ref{def:action} splits on which part of \eqref{eq:increment} the action is
+able to move. The sufficient-statistic increment $T_{u}(y)$ carries a direction, and
+the pseudo-count increment $\kappa(u)$ carries a magnitude, so there are three
+possibilities. A sensing action is a \emph{$\nu$-action} if the sufficient statistic
+is free of the action, $T_{u} = T$, while $\kappa(u) = d(u)$ varies; it is a
+\emph{$\chi$-action} if $\kappa$ is constant while $u$ sets the direction of $T_{u}$;
+and it is \emph{degenerate} if the law of $\big(T_{u}(y), \kappa(u)\big)$ does not
+vary with $u$ at all. A single action may act on both coordinates at once, and
+Section~\ref{sec:mem_complex} exhibits one that does. The classification is of
+coordinates, not of actions.
+
+The two coordinates correspond to two kinds of decision that sensing systems actually
+make. Choosing where to look, which beam to steer, or which basis function to excite
+is a direction. Choosing how long to dwell, how much pilot energy to spend, how many
+pulses to integrate, how many trials to run or what read depth to allocate is a
+magnitude. Table~\ref{tab:coordinates} carries out the assignment for the members of
+Section~\ref{sec:members}. The reading is uniform: a $\nu$-action makes the
+likelihood itself carry the Diaconis--Ylvisaker shape \eqref{eq:dyprior}, with the
+action supplying the pseudo-count.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{7pt}
+    \centering
+    \scriptsize
+    \caption{Which coordinate of the update \eqref{eq:increment} each sensing action acts on.
+    The prior column names the Diaconis--Ylvisaker parameters in the parameterisation the
+    member is usually written in. A $\nu$-action leaves the sufficient statistic alone and
+    supplies the pseudo-count; a $\chi$-action does the reverse.}
+    \vspace{5pt}
+    \label{tab:coordinates}
+    \begin{tabular}{@{}lllll@{}}
+        \toprule
+        Member & Prior $(\chi, \nu)$ & $\chi$-increment & $\nu$-increment & Coordinate \\
+        \midrule
+        Poisson, exposure       & $(a, b)$ & $y$ & $f(u)$ & $\nu$ \\
+        Poisson, GIG mixing     & $(p, b)$ & $y$ & $2f(u)$ & $\nu$ \\
+        gamma, shape            & $(b, a-1)$ & $y$ & $k(u)$ & $\nu$ \\
+        binomial, trials        & $(\alpha, \alpha+\beta)$ & $y$ & $n(u)$ & $\nu$ \\
+        multinomial, trials     & $(\alpha_{1:K-1}, \textstyle\sum_k \alpha_k)$ & $y_{1:K-1}$ & $n(u)$ & $\nu$ \\
+        \midrule
+        Gaussian, location      & $(\Lambda m, \Lambda; a)$ & $\phi(u) y$ & $1$ & $\chi$ \\
+        matrix-variate          & $(\Lambda M, \Lambda; \nu)$ & $\phi(u) y^{\top}$ & $1$ & $\chi$ \\
+        complex, beam           & $(\Lambda M, \Lambda; \nu)$ & $\varphi(u) y^{\Hermitian}$ & $1$ & $\chi$ \\
+        \midrule
+        exponential, rate gain  & $(b, a)$ & $c(u) y$ & $1$ & degenerate \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Two entries deserve comment. The last row satisfies Definition~\ref{def:action} and
+is nonetheless useless for sensing: $c(u) y$ has a law free of $c(u)$, so the
+increment law does not vary, the posterior $\mathcal{G}(\lambda \given a+1, b + c(u)y)$
+does not either, and $I(\theta; y \given u)$ is exactly constant on $\mathcal{U}$.
+Conjugacy is therefore necessary for the closed forms below but not sufficient for an
+acquisition problem to be worth posing; Section~\ref{sec:mem_degenerate} treats this
+member as the negative example it is.
+
+The $\chi$ rows are all Gaussian, and this is forced rather than chosen. For a
+natural exponential family the conditional variance is $A''(\eta(\theta,u))$, which
+moves with the action whenever $A''$ is not constant, and by the classification of
+\citet{morris1982natural, morris1983natural} the Gaussian is the only univariate
+natural exponential family whose variance function is constant. Any other family
+placed in the $\chi$ coordinate moves its pseudo-count as well, and lands in the $\nu$
+column.
+
+\subsection{Acquisition criteria}
+\label{sec:criteria}
+
+Every member below inherits the same criteria, and every criterion below is a
+functional of \eqref{eq:predictive}. We write $A(u)$ for the expected conditional
+entropy,
+%
+\begin{equation}
+    \label{eq:aleatoric_entropy}
+    A(u) \coloneqq \Ex{p(\theta \given \mathcal{D})}{\ent{p(y \given \theta, u)}} \,,
+\end{equation}
+%
+so that the chain rule for mutual information gives the exact identity
+%
+\begin{equation}
+    \label{eq:bald_identity}
+    \ent{p(y \given u,\mathcal{D})} = A(u) + I(\theta; y \given u) \,,
+\end{equation}
+%
+which is the arrangement in which the criteria are most easily compared. The
+catalogue uses the following, all of which are named in the literature of
+Table~\ref{tab:map}.
+
+\begin{itemize}
+    \item \emph{Expected information gain}, $I(\theta; y \given u)$, the criterion of
+    \citet{lindley1956measure} in the form used by \citet{mackay1992information} and
+    \citet{houlsby2011bald}. This is the reference throughout.
+
+    \item \emph{Maximum entropy sampling}, $\ent{p(y \given u, \mathcal{D})}$
+    \citep{sebastiani2000maximum}, which by \eqref{eq:bald_identity} differs from the
+    information gain by $A(u)$. Entrotaxis is this criterion on a particle belief
+    \citep{hutchinson2018entrotaxis}.
+
+    \item \emph{Predictive variance}, $\Var{p(y \given u, \mathcal{D})}{y}$, and its
+    \emph{epistemic} part alone, the second term of \eqref{eq:ltv_T} below. Both are
+    cheap moment-based surrogates for the entropy criteria.
+
+    \item \emph{Local $D$-optimality}, the log-determinant gain of the Fisher
+    information at a point estimate \citep{chaloner1995bayesian}. This criterion is
+    not invariant under reparameterisation, so it must be reported together with the
+    coordinate it is computed in; Section~\ref{sec:class_dopt} says why and the member
+    benchmarks show that the choice matters more than the choice between criteria.
+
+    \item \emph{Expected predictive information gain} (EPIG), which replaces the
+    parameter by a distribution over future prediction targets
+    \citep{smith2023prediction}.
+
+    \item \emph{Posterior sampling}, which draws one parameter per channel and
+    exploits the best draw. This maximises expected reward rather than information and
+    is included as the standard non-information baseline.
+
+    \item \emph{Nested Monte Carlo information gain}, the model-agnostic estimator one
+    is forced to use when \eqref{eq:predictive} is not available
+    \citep{rainforth2018nesting}. This is the arm that measures what a closed form
+    buys.
+
+    \item \emph{Random selection}, and \emph{cost-normalised} variants of the entropy
+    criteria, which divide the score by the price of the action
+    \citep{krause2005nearoptimal}. The latter matter whenever candidate actions are
+    unequally priced.
+\end{itemize}
+
+Expected improvement and upper-confidence-bound criteria are excluded on purpose:
+both score an action by how much it improves an optimum, which is a different
+objective from recovering a parameter, and the metric of
+Section~\ref{sec:members_protocol} would not be the right one for them.
+
+\subsection{Reducible and irreducible dispersion}
+\label{sec:class_dispersion}
+
+The law of total variance splits the dispersion of the sufficient statistic into a
+part a measurement can reduce and a part it cannot,
+%
+\begin{equation}
+    \label{eq:ltv_T}
+    \Var{p(y \given u, \mathcal{D})}{T(y)}
+    = \underbrace{\Ex{p(\theta \given \mathcal{D})}{\Var{p(y \given \theta, u)}{T(y)}}}_{\text{aleatoric}}
+    + \underbrace{\Var{p(\theta \given \mathcal{D})}{\Ex{p(y \given \theta, u)}{T(y)}}}_{\text{epistemic}} \,.
+\end{equation}
+%
+Every member subsection below reports this decomposition, because it is the quickest
+check that the member is worth posing as a sensing problem at all: if the action
+cannot move the ratio of the two terms, no dispersion-based criterion can discriminate.
+Stating the decomposition on $T(y)$ rather than on $y$ is not cosmetic. An
+observation recorded as an average of $d(u)$ contributions rather than as their sum
+rescales both components by $d(u)^{-2}$, which shifts the degrees below by two while
+leaving the gap between them intact.
+
+\begin{proposition}[Degree gap]
+    \label{prop:degree_gap}
+    Under a $\nu$-action the aleatoric term of \eqref{eq:ltv_T} is of degree one in
+    $d(u)$ and the epistemic term is of degree two. Under a $\chi$-action the
+    corresponding degrees are zero and one in the action leverage $g(u)$ of
+    Section~\ref{sec:mem_gaussian}. In both coordinates the epistemic component is one
+    degree higher than the aleatoric.
+\end{proposition}
+
+\begin{proof}
+    Under a $\nu$-action the likelihood is \eqref{eq:action_lik} with $T_u = T$ and
+    $\kappa(u) = d(u)$, so differentiating the log-partition gives
+    $\Ex{p(y \given \theta,u)}{T(y)} = d(u) A'(\theta)$ and
+    $\Var{p(y \given \theta,u)}{T(y)} = d(u) A''(\theta)$. Substituting into
+    \eqref{eq:ltv_T} gives $d(u) \Ex{p(\theta \given \mathcal{D})}{A''(\theta)}$ and
+    $d(u)^{2} \Var{p(\theta \given \mathcal{D})}{A'(\theta)}$, of degrees one and two,
+    neither remaining factor involving $u$. Under a $\chi$-action $\kappa$ is
+    constant, so the aleatoric term is free of the action, and the epistemic term is
+    the prior variance of a location that is linear in $\phi(u)$, hence of degree one
+    in $g(u)$.
+\end{proof}
+
+Because the two components scale differently, their ratio is strictly increasing in
+the action functional, so the action always retains leverage over the
+\emph{proportion} of dispersion that is reducible. Had the terms shared a degree,
+that proportion would be constant, which is exactly the degenerate row of
+Table~\ref{tab:coordinates}: there both components scale as $c(u)^{-2}$.
+
+A second reading of the same update is worth recording, because it makes the different
+behaviour of the two coordinates easy to anticipate. By the posterior linearity
+property of \citet{diaconis1979conjugate}, the predictive expectation of the mean
+parameter is $m = \chi / \nu$. Writing $m_{n}$ for its value after $n$ measurements
+and applying \eqref{eq:increment},
+%
+\begin{equation}
+    \label{eq:learning_rate}
+    m_{n+1} = (1 - \alpha_{n}) \, m_{n} + \alpha_{n} \, \frac{T(y)}{d(u)} \,,
+    \qquad
+    \alpha_{n} = \frac{d(u)}{\nu_{n} + d(u)} \,.
+\end{equation}
+%
+The state moves toward the per-unit-budget observation $T(y)/d(u)$ by a fraction
+$\alpha_n$ set by the action: a $\nu$-action chooses the \emph{step size} of this
+recursion, while a $\chi$-action chooses the \emph{direction} in which it steps. Two
+consequences follow at no cost. Since
+$\Ex{p(y \given u,\mathcal{D})}{T(y)} = d(u) \, m_{n}$, the action functional cancels
+between the increment and the step size, so
+$\Ex{}{m_{n+1} \given \mathcal{D}_{n}} = m_{n}$ for \emph{any} action chosen from the
+history: the predictive mean is a martingale under adaptive action selection, which
+is worth stating because adaptive selection destroys exchangeability of the
+observation sequence and does not destroy this. And the epistemic term of
+\eqref{eq:ltv_T} is $V(m_{n}) / (\nu_{0} + D_{n})$ with $V$ the variance function of
+the family and $D_{n} = \sum_{i \le n} d(u_{i})$ the cumulative budget, so the
+posterior concentrates if and only if $D_{n}$ diverges. A policy whose action
+functional shrinks fast enough for $D_{n}$ to converge fails to identify $\theta$
+however many measurements it takes.
+
+\subsection{What an exact acquisition costs}
+\label{sec:class_cost}
+
+The practical reason to ask which coordinate an action moves is that in both
+coordinates the predictive depends on the action through a single scalar. Under a
+$\nu$-action that scalar is $d(u)$ itself. Under a $\chi$-action the direction enters
+only through the quadratic form it induces on the prior precision, the \emph{action
+leverage} $g(u) = \phi(u)^{\top} \Lambda^{-1} \phi(u)$, as
+Section~\ref{sec:mem_gaussian} verifies. Write $d(u)$ for the scalar in either case.
+Then every criterion of Section~\ref{sec:criteria} is a fixed univariate function of
+$d(u)$, and scoring a candidate set $\mathcal{S}$ costs
+%
+\begin{equation}
+    \label{eq:cost}
+    \underbrace{|\mathcal{S}| \cdot \mathcal{O}(1)}_{\text{one univariate evaluation per candidate}}
+    \; + \;
+    \underbrace{c(\mathcal{F})}_{\text{one precomputation}} \,,
+\end{equation}
+%
+where $c(\mathcal{F})$ is the cost of the family's support sum or quadrature and does
+not depend on $u$. A nested Monte Carlo estimator of the same quantities costs
+$|\mathcal{S}| \cdot N M$ likelihood evaluations, with $N$ and $M$ the outer and inner
+sample counts. The argument is immediate: by hypothesis the predictive is
+$p(y \given u, \mathcal{D}) = p(y \given d(u))$ for a fixed family, so any functional
+of it is a function of $d(u)$ alone, and that functional is either elementary or an
+expectation under the predictive, whose cost is a property of the family and not of
+the action.
+
+Three qualifications keep \eqref{eq:cost} honest, and all three are visible in the
+member benchmarks. The second term is not always small: for the
+Dirichlet-multinomial member of Section~\ref{sec:mem_multinomial} the support sum has
+$\binom{n + K - 1}{K - 1}$ terms and grows combinatorially, so an exact acquisition is
+not automatically a cheap one. A criterion that evaluates the predictive once per
+target rather than once per candidate does not satisfy the hypothesis; the
+prediction-oriented criterion of \citet{smith2023prediction} is closed form in every
+member here and is nonetheless the slowest criterion measured, for exactly this
+reason. And the baseline in \eqref{eq:cost} is nested Monte Carlo, which is not the
+only way to live without a closed form: a belief held as an explicit grid or particle
+set makes the predictive a sum the policy can evaluate directly, at a cost linear in
+the size of that representation rather than quadratic in a sample count.
+Section~\ref{sec:mem_poisson} measures a case in which that cost is comparable to an
+analytic acquisition outright. What \eqref{eq:cost} buys is therefore independence
+from the size of the state space, not a uniform advantage over every alternative.
+
+The nearest result in the literature is that of \citet{overstall2022properties}, who
+shows that for exponential family models a design maximising the expected Fisher
+information gain of \citet{walker2016bayesian} places every design point at a
+maximiser of one function $\phi(d)$, converting an $nk$-dimensional problem into a
+$k$-dimensional one. That reduction is over the design \emph{vector}, by separability
+across runs, and is available precisely because Fisher information gain avoids the
+posterior, whereas \eqref{eq:cost} concerns the \emph{evaluation} of one criterion at
+one candidate and needs the analytic marginal his utility was designed not to
+require. They meet at one point: his $\phi(d)$ weights a design by
+$1/\Var{p(y \given \theta, d)}{y}$, the same variance-function dependence that
+Section~\ref{sec:class_dopt} identifies as the largest single effect in the
+benchmarks.
+
+\begin{remark}[A closed form is not an evaluation recipe]
+    \label{rem:conditioning}
+    Analytic tractability and numerical reliability are different properties. For the
+    gamma-Poisson pair of Section~\ref{sec:mem_poisson} the expected information gain
+    admits a closed form in which a quantity of order one nat is a difference of terms
+    of order $\bar{y}\ln\bar{y}$, with $\bar{y}$ the predictive mean. At
+    $\bar{y} = 10^{5}$ those terms are of order $10^{6}$; against a $40$-digit
+    reference the closed form is then in error by $6.7 \times 10^{-5}$ nats, while the
+    equivalent expression accumulating the same quantity term by term over the
+    predictive support is in error by $1.4 \times 10^{-10}$ at identical cost. The
+    Sichel member of Section~\ref{sec:mem_sichel} raises the same issue in a second
+    form, since its Bessel functions overflow in double precision at moderate order
+    and must be evaluated in log space. At the effect sizes reported below, around
+    $10^{-2}$ nats, an error of $6.7 \times 10^{-5}$ changes no decision; it matters at
+    larger predictive means, and for anyone using these expressions as a reference
+    implementation. Closed forms are therefore reported alongside the arrangement in
+    which they should be computed.
+\end{remark}
+
+\subsection{When the choice of criterion can matter}
+\label{sec:class_coincidence}
+
+The degree gap establishes that something is controllable, not that the choice of
+criterion matters. That is settled by the aleatoric term alone, and the statement is
+about the candidate set rather than about the model.
+
+\begin{proposition}[Coincidence of rankings]
+    \label{prop:coincidence}
+    Maximum entropy sampling and expected information gain induce the same ranking over
+    any candidate set $\mathcal{S}$ on which $A$ is constant. Under a $\chi$-action,
+    $A = \tfrac{1}{2}\ln(2\pi e) - \tfrac{1}{2}\Ex{p(\tau \given \mathcal{D})}{\ln \tau}$
+    does not involve $u$, so the criteria coincide on any $\mathcal{S}$ built from a
+    single posterior. Under a $\nu$-action with the gamma-Poisson pair the condition
+    fails without bound,
+    %
+    \begin{equation}
+        \label{eq:m2_aleatoric_entropy}
+        A(u) = \frac{1}{2} \ln \rho(u) + \frac{1}{2}\ln(2 \pi e) + \frac{1}{2}\psi(a) + \mathcal{O}\big(\rho(u)^{-1}\big) \,,
+    \end{equation}
+    %
+    with $\psi$ the digamma function and $\rho(u)$ the ratio of the two terms of
+    \eqref{eq:ltv_T}, the remainder requiring $a > 2$ so that the expectation of the
+    $\mathcal{O}(\mu^{-2})$ term exists.
+\end{proposition}
+
+\begin{proof}
+    The first claim follows from \eqref{eq:bald_identity}, since adding a constant
+    preserves order. Under a $\chi$-action the conditional law of $y$ given
+    $(\beta, \tau, u)$ has variance $\tau^{-1}$ irrespective of $u$, so its entropy is
+    $\tfrac{1}{2}\ln(2\pi e/\tau)$ and \eqref{eq:aleatoric_entropy} carries no
+    dependence on the action. For the gamma-Poisson pair, substituting
+    $\ent{\mathcal{P}(\mu)} = \tfrac{1}{2}\ln(2\pi e\mu) - (12\mu)^{-1} + \mathcal{O}(\mu^{-2})$
+    into \eqref{eq:aleatoric_entropy} at $\mu = f(u)\lambda$ and using
+    $\Ex{p(\lambda \given \mathcal{D})}{\ln\lambda} = \psi(a) - \ln b$ gives
+    \eqref{eq:m2_aleatoric_entropy}.
+\end{proof}
+
+Proposition~\ref{prop:coincidence} recovers the equivalence condition of
+\citet{sebastiani2000maximum} as the $\chi$-action case, and it holds in one direction
+only. Constant $A$ on $\mathcal{S}$ is \emph{sufficient} for the rankings to coincide,
+so it rules divergence out; varying $A$ is correspondingly \emph{necessary} for
+divergence without producing it. Read as a test this is still the direction a
+practitioner needs: if $A$ is constant over the candidate set, no dispersion-based
+criterion can outperform another and one should take the cheapest. The converse
+fails, and Section~\ref{sec:mem_poisson} exhibits a case in which $A$ varies by
+$2.63$ nats and the rankings are identical anyway.
+
+One consequence of the proposition is easy to state wrongly, so it is worth isolating.
+Under a $\chi$-action the aleatoric term is free of the action but not of the prior:
+$A$ depends on the noise hyperparameters through
+$\Ex{p(\tau \given \mathcal{D})}{\ln\tau} = \psi(a) - \ln b$. If $\mathcal{S}$ ranges
+over channels of differing noise level then $A$ is not constant on $\mathcal{S}$, the
+hypothesis is violated, and maximum entropy sampling departs from expected
+information gain in a homoscedastic Gaussian model. The departure is systematic:
+predictive entropy rewards the larger $A$, so it over-selects the noisier channels.
+The informal summary ``a $\chi$-action implies the criteria agree'' is therefore
+false while the proposition is not, and Section~\ref{sec:mem_complex} measures the
+sharpest available case, a member in which the action does not enter $A$ at all.
+
+\subsection{Local $D$-optimality is a criterion together with a coordinate}
+\label{sec:class_dopt}
+
+One criterion in common use is not a criterion alone, and the distinction is isolated
+here because it turns out to be the largest single effect in the benchmarks of
+Section~\ref{sec:members}. Local $D$-optimality scores an action by the Fisher
+information at a point estimate, and the Fisher information is not invariant under
+reparameterisation. In a natural exponential family with variance function $V$ the
+information about the mean is $1/V(\mu)$, so in the mean coordinate the criterion
+weights a channel by $1/V(\hat\mu)$, a property of where the parameter currently sits
+rather than of what remains to be learned about it; in the variance-stabilising
+coordinate, where $V$ is constant, it weights a channel only by the information
+already accumulated there. The two coordinates give
+%
+\begin{equation}
+    \label{eq:dopt_coordinates}
+    \ln\Big(1 + \frac{f(u)}{\hat\lambda}\Big)
+    \quad \text{and} \quad
+    \ln\Big(1 + \frac{f(u)}{b}\Big)
+\end{equation}
+%
+for the gamma-Poisson pair, using $\mu = 2\sqrt{\lambda}$, and
+$\ln\{1 + n(u)/(\alpha+\beta+1)\}$ for the beta-binomial pair, using
+$\arcsin\sqrt{p}$. Three consequences follow. In the $\chi$ coordinate the variance
+function is constant by construction, so the distinction is vacuous and
+$D$-optimality needs no qualification there. For the gamma member of
+Section~\ref{sec:mem_gamma} the two coordinates coincide, since $\ln\lambda$ gives an
+information contribution of $k(u)$ from the action and a prior precision of $a$,
+returning $\ln\{1 + k(u)/a\}$ either way. Everywhere else they differ, and the
+benchmarks show the difference to be an order of magnitude larger than any difference
+between criteria.
+
+This belongs in a catalogue concerned with cost as well as accuracy, because the
+variance-stabilised form is the cheapest criterion measured anywhere in this paper and
+is indistinguishable from exact information gain in every member. The cheap criterion
+works, provided one states which coordinate it is computed in.
+
+\subsection{Budget accounting: splitting invariance}
+\label{sec:class_splitting}
+
+The update \eqref{eq:increment} is additive in both coordinates, and under a
+$\nu$-action the sufficient statistic is free of the action, so a whole measurement
+sequence collapses into two running totals.
+
+\begin{corollary}[Splitting invariance]
+    \label{cor:splitting}
+    Under a $\nu$-action the posterior after measurements at $u_{1}, \dots, u_{n}$
+    depends on the action sequence only through the cumulative budget
+    $\sum_{i} d(u_{i})$ and the accumulated statistic $\sum_{i} T(y_{i})$. Splitting
+    one measurement of size $d$ into several measurements totalling $d$, at the same
+    $\chi$-coordinate, therefore leaves the posterior law unchanged.
+\end{corollary}
+
+\begin{proof}
+    Immediate from \eqref{eq:increment} with $T_{u} = T$, since both increments enter
+    additively and neither depends on the order.
+\end{proof}
+
+This is what governs whether cost-normalising a greedy rule is worth anything, and the
+answer is more specific than the general recommendation to normalise by cost
+\citep{krause2005nearoptimal}. Under a pure $\nu$-action, splitting buys nothing at a
+fixed $\chi$-coordinate, so a cost-normalised rule can only pay by re-allocating
+\emph{across} $\chi$-coordinates, that is across channels, beams or sources. It
+therefore binds when the parameter has more $\chi$-directions than the budget has
+measurements, and never through the $\nu$-choice alone.
+Sections~\ref{sec:mem_poisson} and~\ref{sec:mem_complex} are the two sides of this,
+with the same normalisation worth $+0.001 \pm 0.012$ nats in a plume survey and
+$1.961 \pm 0.193$ nats in a pilot study. Under a $\chi$-action the corollary fails, as
+it must, since the posterior precision $\Lambda + \sum_{i} n_{i} \phi_{i} \phi_{i}^{\top}$
+records which directions were visited and not merely how much was spent.
+
+\subsection{A membership checklist}
+\label{sec:class_checklist}
+
+Collecting the above, a candidate sensing model belongs in the catalogue when four
+things hold, and they can be checked before any acquisition is derived.
+
+\begin{enumerate}
+    \item The likelihood is an exponential family in the form \eqref{eq:expfam}.
+    \item The action leaves it conjugate at every $u \in \mathcal{U}$, in the sense of
+    Definition~\ref{def:action}, so that \eqref{eq:conjugate_predictive} holds
+    throughout.
+    \item The increment law varies with $u$. Failing this the model is conjugate and
+    the acquisition problem is vacuous, which is the degenerate row of
+    Table~\ref{tab:coordinates}.
+    \item The support sum or quadrature $c(\mathcal{F})$ in \eqref{eq:cost} is
+    affordable at the scale of interest, which for the Dirichlet-multinomial member is
+    a real constraint rather than a formality.
+\end{enumerate}
+
+% =====================================================================
+
+\section{The members}
+\label{sec:members}
+
+Table~\ref{tab:catalogue} is the roster. Each of the subsections that follow takes
+one row and gives, in the same order: the model and the coordinate its action acts
+on; the closed forms, or a pointer to the appendix where they are derived; the
+literature that performs active sensing with this member; and a small benchmark
+against the acquisition algorithms in use for that case, scored on held-out
+prediction error and on wall-clock decision time.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{6pt}
+    \centering
+    \scriptsize
+    \caption{The members of the class, by coordinate.
+    The scalar $d(u)$ is the functional through which the action enters the predictive,
+    as required by \eqref{eq:cost}. The final column is the family-level cost
+    $c(\mathcal{F})$: constant time where every quantity is elementary, one
+    one-dimensional series where an expectation over an unbounded support is needed, a
+    finite sum where the support is bounded.}
+    \vspace{5pt}
+    \label{tab:catalogue}
+    \begin{tabular}{@{}llllll@{}}
+        \toprule
+        Member & \S & Coordinate & Predictive & $d(u)$ & $c(\mathcal{F})$ \\
+        \midrule
+        Gaussian, location      & \ref{sec:mem_gaussian} & $\chi$ & Student-$t$              & $g(u)$ & constant \\
+        matrix-variate          & \ref{sec:mem_matrix}   & $\chi$ & multivariate $t$         & $g(u)$ & constant \\
+        complex, beam           & \ref{sec:mem_complex}  & $\chi$ and $\nu$ & complex multivariate $t$ & $g(u)$ & constant \\
+        \midrule
+        gamma, shape            & \ref{sec:mem_gamma}       & $\nu$ & compound gamma        & $k(u)$ & constant \\
+        Poisson, exposure       & \ref{sec:mem_poisson}     & $\nu$ & negative binomial     & $f(u)$ & one series \\
+        binomial, trials        & \ref{sec:mem_binomial}    & $\nu$ & beta-binomial         & $n(u)$ & sum over $n(u)+1$ \\
+        multinomial, trials     & \ref{sec:mem_multinomial} & $\nu$ & Dirichlet-multinomial & $n(u)$ & sum over $\binom{n+K-1}{K-1}$ \\
+        Poisson, GIG mixing     & \ref{sec:mem_sichel}      & $\nu$ & Sichel                & $f(u)$ & one series \\
+        \midrule
+        exponential, rate gain  & \ref{sec:mem_degenerate} & degenerate & Lomax & --- & constant \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{How the benchmarks are run}
+\label{sec:members_protocol}
+
+The benchmarks are small and uniform, so that they can be read side by side. Each is
+a greedy loop over a candidate set $\mathcal{S}$ of (channel, action) pairs, run on
+thirty environments drawn from the same generative process, with every policy given
+the same environments, the same observation noise stream and the same held-out
+evaluation set. The default budget is twenty-five measurements; the two studies with
+physically unequal action prices use a spend budget instead, so that policies take
+different numbers of rounds to spend the same amount.
+
+\paragraph{Prediction error}
+Two natural metrics are unsuitable. Recovery error of the parameter requires the value
+that generated the data, so it exists in a simulation and never in an application.
+Information acquired, the divergence from initial prior to final posterior, is
+computable without $\theta$ but is the functional that expected information gain
+maximises, so ranking these criteria by it would be circular. The metric used is
+therefore the held-out negative log predictive density. Once the budget is exhausted,
+fresh observations are drawn from the same data-generating process at every action of
+every channel, and each policy is scored by
+%
+\begin{equation}
+    \label{eq:nlpd}
+    \mathrm{NLPD} = -\frac{1}{|\mathcal{E}|} \sum_{(u, y^{\ast}) \in \mathcal{E}}
+        \ln p\big(y^{\ast} \given u, \mathcal{D}_{T}\big) \,,
+\end{equation}
+%
+in nats per observation, where $\mathcal{D}_{T}$ is the data that policy collected and
+$\mathcal{E}$ is drawn once per environment and shared by every policy. This is a
+strictly proper scoring rule and needs only future observations, so it is measurable
+in an application. Comparisons are paired within environment, reported against
+expected information gain with a $95\%$ interval, and carry a Holm correction because
+every comparison shares the same reference. One exception to the metric being external
+to the criteria should be stated: under the equal weighting used here,
+\eqref{eq:nlpd} is approximately what the prediction-oriented criterion targets, so
+that policy alone is scored on something close to its own objective.
+
+\paragraph{Runtime}
+The reported time is the total decision time a policy spends in one environment,
+summed over its rounds and averaged over the thirty environments: it is the cost of
+choosing, not of updating or of scoring. Timings are single-machine and
+single-threaded. They should be read as ratios within a member rather than as
+absolute figures, and the nested Monte Carlo arm is timed at a fixed sample budget of
+$N = M = 200$ in the sequential loops, which is a choice rather than a property of the
+member; Section~\ref{sec:mem_cost} fixes the accuracy instead of the budget and finds
+the ordering to change.
+
+\paragraph{Correctness}
+Each family is verified by two independent routes before any result is produced: the
+identity $\mathrm{EIG} = H - A$ of \eqref{eq:bald_identity}, which must hold to
+machine precision, and the nested Monte Carlo estimator with its bias removed by
+Richardson extrapolation, aggregated across the action grid because a per-action test
+fails on multiple comparisons alone. All members pass; the largest discrepancy on the
+identity is $9\times10^{-13}$ nats.
+
+\paragraph{What the comparison holds fixed}
+By the factorisation of Table~\ref{tab:map}, holding the model fixed and varying the
+criterion \emph{is} the comparison against the named methods of the literature:
+infotaxis against entrotaxis is information gain against predictive entropy. What is
+not varied within a member is the second factor, the posterior representation. A grid
+or particle filter applied to a member of the class would compute the same criteria
+less accurately and more slowly, which the nested Monte Carlo arm measures from the
+other side; the one place where a genuinely non-conjugate representation is put
+side by side with a closed form is Section~\ref{sec:mem_poisson}, and it is instructive
+that the closed form does not win there on cost.
+
+% ------------------------------------------------------------------
+
+\subsection{Gaussian with a location action}
+\label{sec:mem_gaussian}
+
+\paragraph{Model}
+The canonical $\chi$-action is the Gaussian likelihood with a normal-inverse-gamma
+prior, in which $\theta = (\beta, \tau)$ and the action selects where on the input
+space to measure,
+%
+\begin{equation}
+    \label{eq:m1_model}
+    p(y \given \beta, \tau, u) = \mathcal{N}\big(y \given \beta^{\top}\phi(u), \, \tau^{-1}\big) \,,
+    \quad
+    p(\beta \given \tau) = \mathcal{N}\big(\beta \given m, (\tau \Lambda)^{-1}\big) \,,
+    \quad
+    p(\tau) = \mathcal{G}(\tau \given a, b) \,,
+\end{equation}
+%
+whose predictive is Student-$t$,
+%
+\begin{equation}
+    \label{eq:m1_predictive}
+    p(y \given u, \mathcal{D}) = \mathcal{T}_{2a}\Big(y \given m^{\top}\phi(u), \, \frac{b}{a}\big(1 + g(u)\big)\Big) \,,
+    \qquad
+    g(u) \coloneqq \phi(u)^{\top} \Lambda^{-1} \phi(u) \,.
+\end{equation}
+%
+The action enters through the single scalar $g(u)$, the action leverage of
+Section~\ref{sec:class_cost}, and \eqref{eq:ltv_T} gives
+%
+\begin{equation}
+    \label{eq:m1_decomposition}
+    \Var{p(y \given u, \mathcal{D})}{y} = \underbrace{\frac{b}{a-1}}_{\text{aleatoric}} + \underbrace{\frac{b}{a-1} \, g(u)}_{\text{epistemic}} \,,
+    \qquad a > 1 \,,
+\end{equation}
+%
+of degrees zero and one as Proposition~\ref{prop:degree_gap} requires.
+
+\paragraph{Closed forms}
+Writing $\sigma^{2}(u) = (b/a)(1 + g(u))$ and
+%
+\begin{equation}
+    \label{eq:kappa_t}
+    \kappa_{t}(\nu) = \frac{1}{2}\ln \nu + \ln B\Big(\frac{\nu}{2}, \frac{1}{2}\Big)
+        + \frac{\nu + 1}{2}\Big[\psi\Big(\frac{\nu+1}{2}\Big) - \psi\Big(\frac{\nu}{2}\Big)\Big]
+\end{equation}
+%
+for the shape-dependent part of a Student-$t$ entropy,
+%
+\begin{align}
+    \ent{p(y \given u,\mathcal{D})} &= \ln \sigma(u) + \kappa_{t}(2a) \,, \label{eq:m1_H} \\
+    A &= \frac{1}{2}\ln(2 \pi e) - \frac{1}{2}\big(\psi(a) - \ln b\big) \,, \label{eq:m1_A} \\
+    I(\theta; y \given u) &= \frac{1}{2}\ln\big(1 + g(u)\big) + c(a, b) \,, \label{eq:m1_eig}
+\end{align}
+%
+with $c(a,b)$ collecting the action-free terms. Equation~\eqref{eq:m1_eig} governs
+this member: the expected information gain is strictly increasing in the action
+leverage and in nothing else. So is the predictive entropy \eqref{eq:m1_H}, so is the
+predictive variance \eqref{eq:m1_decomposition}, and so is local $D$-optimality, which
+reduces to $\ln(1 + g(u))$ because the noise precision cancels between the prior and
+the Fisher information. Every dispersion-based criterion therefore induces the same
+ranking \emph{along a single action grid}, and the choice among them is a choice of
+cost. Over a candidate set spanning several channels the picture is not that simple,
+for the reason given at the end of Section~\ref{sec:class_coincidence}.
+
+\paragraph{In the literature}
+This is the oldest member and the most heavily used. It is the model underlying
+Bayesian alphabetic optimality \citep{chaloner1995bayesian}, the information-based
+data selection of \citet{mackay1992information}, the active learning of
+\citet{cohn1996active}, and the sequential relevance determination of
+\citet{tipping2001sparse}; it is the linear-Gaussian core that active learning
+surveys take as their worked case \citep{settles2009active}. In its
+Gaussian-process form with a known noise level it is also the substrate of Bayesian
+optimisation \citep{shahriari2016taking}, though the acquisition functions used there
+target an optimum rather than a parameter and are excluded here for that reason. The
+Student-$t$ predictive \eqref{eq:m1_predictive} is what one obtains by refusing to fix
+the noise level, and coincides with the process view of \citet{shah2014student}.
+
+\paragraph{Benchmark}
+The study uses four channels, a cubic basis $\phi(u) = (1, u, u^{2}, u^{3})$ over
+twenty-one locations on $[-1,1]$, and channels differing in prior precision scale and
+noise level. The range of $A$ is exactly zero along each action grid and $0.47$ nats
+over $\mathcal{S}$, the latter arising purely from the differing noise levels.
+Table~\ref{tab:mem_gaussian} is the result and Figure~\ref{fig:mem_gaussian} the
+accompanying diagnostics.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{Gaussian with a location action. Held-out negative log predictive density
+    after twenty-five measurements over thirty environments, lower better. Differences
+    are paired against expected information gain with a $95\%$ interval and a Holm
+    correction over the nine comparisons; a dagger marks those that survive it. The last
+    column is total decision time per environment. The range of $A$ over $\mathcal{S}$
+    is $0.47$ nats, none of it along the action grid.}
+    \vspace{5pt}
+    \label{tab:mem_gaussian}
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        Policy & NLPD & difference & decide (s) \\
+        \midrule
+        $D$-optimality, stabilised & $\mathbf{1.528}$ & $-0.010 \pm 0.022$ & $2.3\times10^{-2}$ \\
+        $D$-optimality, natural coord. & $\mathbf{1.528}$ & $-0.010 \pm 0.022$ & $2.3\times10^{-2}$ \\
+        expected information gain & $1.538$ & --- & $3.5\times10^{-2}$ \\
+        predictive information gain & $1.542$ & $+0.004 \pm 0.023$ & $2.3\times10^{1\phantom{-}}$ \\
+        nested-MC information gain & $1.544$ & $+0.006 \pm 0.019$ & $2.3\times10^{0\phantom{-}}$ \\
+        random & $1.573$ & $+0.035 \pm 0.036$ & $3.6\times10^{-4}$ \\
+        epistemic variance only & $1.577$ & $+0.039 \pm 0.038$ & $2.1\times10^{-2}$ \\
+        maximum entropy sampling & $1.590$ & $+0.052 \pm 0.050$ & $2.9\times10^{-2}$ \\
+        predictive variance & $1.597$ & $+0.059 \pm 0.051$ & $1.9\times10^{-2}$ \\
+        posterior sampling & $1.661$ & $+0.123 \pm 0.050^{\dagger}$ & $9.0\times10^{-3}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp1-unbounded-continuous/figures/summary}
+    \caption{Gaussian with a location action.
+    (a) The quantities \eqref{eq:m1_H} to \eqref{eq:m1_eig} over the action grid; $A$ is
+    flat, which is what places this action in the $\chi$ coordinate.
+    (b) Deviation of the nested Monte Carlo estimator from the exact value against
+    wall-clock time, with the exact evaluation marked.
+    (c) Held-out negative log predictive density against measurement round.}
+    \label{fig:mem_gaussian}
+\end{figure}
+
+This is the member with the least at stake. Only posterior sampling separates from
+expected information gain after correction; random selection is nominally worse by
+$0.035 \pm 0.036$ nats and does not resolve, and neither does maximum entropy
+sampling at $+0.052 \pm 0.050$. The residual $0.47$ nats of variation in $A$ across
+channels is not enough to separate the criteria here, and
+Section~\ref{sec:mem_complex} exhibits a $\chi$-action where a comparable residual
+does. What the benchmark does show clearly is the cost ordering that
+Section~\ref{sec:class_cost} predicts. Every dispersion-based criterion here is
+elementary, so their costs sit within a factor of two of one another and the two
+$D$-optimality variants agree with the exact criterion to within noise; the gap that
+matters is against the arms that give up the closed form or evaluate it repeatedly,
+with the nested estimator $70$ times dearer and the prediction-oriented criterion
+$650$ times dearer for no measurable gain. The second observation is that active
+selection itself buys less on this member than the literature's attention to this case
+would suggest.
+
+% ------------------------------------------------------------------
+
+\subsection{Matrix-variate Gaussian}
+\label{sec:mem_matrix}
+
+\paragraph{Model}
+A matrix-normal likelihood with a matrix-normal-inverse-Wishart prior gives a
+multivariate Student-$t$ predictive with $\nu - d + 1$ degrees of freedom and scale
+$\Psi(1 + g(u))/(\nu - d + 1)$; Appendix~\ref{appx:matrix} records the details. The
+action enters through the \emph{same scalar} leverage $g(u)$ whatever the number of
+outputs $d$, so \eqref{eq:m1_eig} carries over with $d$ entering only through
+constants, and $A$ stays free of the action because
+$\Ex{p(\Sigma \given \mathcal{D})}{\ln\det\Sigma}$ does not involve $u$. This is why
+the member is a $\chi$-action rather than a further coordinate: multi-output sensing
+adds dimensions to the observation, not coordinates to the action.
+
+\paragraph{In the literature}
+Multi-output measurement selection appears in sensor management, where a single look
+returns a vector and the question is which look to take
+\citep{kreucher2005sensor, hero2008information}, and in collaborative-filtering-style
+active learning, where the unknown is a matrix and the action selects a row-column
+pair \citep{houlsby2014cold}. The conjugate matrix-normal treatment is standard in
+multivariate Bayesian regression but is rarely written down as a sensing model, so
+this row is included largely to establish that the $\chi$ coordinate does not
+proliferate with output dimension.
+
+\paragraph{Benchmark}
+Three channels with three-dimensional outputs and nine actions.
+Table~\ref{tab:mem_matrix} reports the result. This member has the smallest range of
+$A$ in the catalogue, $0.30$ nats, all of it across channels, and the criteria separate
+anyway.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{Matrix-variate Gaussian. Held-out negative log predictive density after
+    twenty-five measurements over thirty environments, lower better; conventions as in
+    Table~\ref{tab:mem_gaussian}. The range of $A$ over $\mathcal{S}$ is $0.30$ nats,
+    arising entirely from differences between channels.}
+    \vspace{5pt}
+    \label{tab:mem_matrix}
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        Policy & NLPD & difference & decide (s) \\
+        \midrule
+        nested-MC information gain & $\mathbf{2.806}$ & $-0.037 \pm 0.054$ & $7.6\times10^{1\phantom{-}}$ \\
+        predictive information gain & $2.825$ & $-0.018 \pm 0.070$ & $7.6\times10^{0\phantom{-}}$ \\
+        $D$-optimality, stabilised & $2.836$ & $-0.007 \pm 0.054$ & $8.1\times10^{-3}$ \\
+        $D$-optimality, natural coord. & $2.836$ & $-0.007 \pm 0.054$ & $7.9\times10^{-3}$ \\
+        expected information gain & $2.844$ & --- & $3.1\times10^{-2}$ \\
+        epistemic variance only & $2.876$ & $+0.033 \pm 0.054$ & $1.0\times10^{-2}$ \\
+        random & $2.964$ & $+0.120 \pm 0.069^{\dagger}$ & $3.7\times10^{-4}$ \\
+        maximum entropy sampling & $3.064$ & $+0.221 \pm 0.147^{\dagger}$ & $1.7\times10^{-2}$ \\
+        predictive variance & $3.128$ & $+0.285 \pm 0.154^{\dagger}$ & $9.3\times10^{-3}$ \\
+        posterior sampling & $3.361$ & $+0.517 \pm 0.144^{\dagger}$ & $1.8\times10^{-2}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp5-matrix-variate/figures/summary}
+    \caption{Matrix-variate Gaussian, panels as in Figure~\ref{fig:mem_gaussian}.}
+    \label{fig:mem_matrix}
+\end{figure}
+
+Two observations. The criteria separate here even though this is a $\chi$-action, by
+$0.221 \pm 0.147$ nats between maximum entropy sampling and the exact criterion, which
+is the effect the end of Section~\ref{sec:class_coincidence} describes: $A$ is free of
+the action but not of the prior, so heterogeneous channels break the coincidence in a
+Gaussian model. And the nested Monte Carlo arm is nominally the best policy in the
+table, at $2.5\times10^{3}$ times the cost of the exact criterion and with a
+difference that does not resolve. That is the expected outcome when an unbiased
+ranking is perturbed by noise that is uncorrelated with the metric, and it is reported
+here rather than smoothed over.
+
+% ------------------------------------------------------------------
+
+\subsection{Complex Gaussian: beams, waveforms and pilots}
+\label{sec:mem_complex}
+
+\paragraph{Model}
+Coherent array and waveform problems observe a complex baseband snapshot and rarely
+know the noise covariance in advance, so the member that matters in practice is the
+circularly symmetric complex Gaussian with a complex inverse-Wishart prior:
+$y \given B, \Sigma, u \sim \CN(B^{\Hermitian}\varphi(u), \Sigma)$ with
+$B \given \Sigma \sim \CMN(M, \Lambda^{-1}, \Sigma)$ and
+$\Sigma \sim \CIW(\Psi, \nu)$. Appendix~\ref{appx:complex} derives the complex
+multivariate $t$ predictive and its entropies. Two differences from the real case are
+easy to get wrong: the complex log-determinant identity carries no $d \ln 2$ and its
+digamma arguments are not halved, and the complex entropy has no factor of one half.
+Using the real identities makes the information gain negative.
+
+This is the member in which an action naturally acts on both coordinates at once. A
+beam sets the $\chi$-direction; the energy put into the pilot acts as a pseudo-count,
+since the posterior precision accumulates as
+$\Lambda + \sum_i E_i b_i b_i^{\Hermitian}$.
+
+\paragraph{In the literature}
+Information-theoretic waveform design begins with \citet{bell1993information}, who
+maximises mutual information between the target response and the received signal, and
+with \citet{kershaw1994optimal}, who selects waveforms by their effect on tracking
+performance; the cognitive-radar programme places adaptive measurement selection at
+the centre of receiver design \citep{haykin2012cognitive, haykin2016cognitive}. On
+the communications side, training-sequence and pilot design has a large literature of
+its own \citep{biguesh2006training}, in which the criterion is normally fixed by
+convention --- minimise an estimation-error bound --- rather than selected, which
+makes it a natural place to ask whether the criterion choice matters.
+
+\paragraph{Benchmark}
+A base station with two antennas estimates the uplink channels of four independent
+users, each with four antennas. A measurement transmits a pilot vector and receives
+one complex baseband snapshot, $y = H\varphi(u) + n$ with $n \sim \CN(0, \Sigma)$ and
+both $H$ and $\Sigma$ unknown, so with $B = H^{\Hermitian}$ this is the member above.
+The action selects a beam from a twofold-oversampled discrete-Fourier codebook and a
+pilot energy $E(u) \in \{1, 4, 16\}$, giving twenty-four actions, and the cost is the
+pilot energy, because pilot overhead is what a link actually pays. The budget is
+ninety-six energy units.
+
+The channel ensemble is not modelled here but read from Sionna's implementation of the
+3GPP TR 38.901 clustered delay line models \citep{hoydis2022sionna}, CDL-C at
+$3.5$ GHz with a $100$ ns delay spread, with the prior row covariance set to the
+transmit-side spatial covariance $R$ through $\Lambda = \kappa R^{-1}$. That
+anisotropy is what makes the beam choice a decision rather than a formality: the
+leverage is $g(u) = E(u)\, b^{\Hermitian}\!Rb / \kappa$ and spans $0.14$ to $17.3$
+over the grid, whereas under an isotropic prior every unit-norm beam would have
+identical leverage and no criterion could prefer any beam to any other. The true
+channels are held-out realisations of the same ensemble rather than draws from the
+conjugate prior, so the model is mildly misspecified; every policy faces the same
+misspecification.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{MIMO pilot design. Held-out negative log predictive density at an exhausted
+    pilot-energy budget of ninety-six over thirty environments, lower better;
+    conventions as in Table~\ref{tab:mem_gaussian}, with a Holm correction over eleven
+    comparisons. Rounds is the number of pilots the budget bought. The range of $A$ over
+    $\mathcal{S}$ is $1.42$ nats, arising entirely from differences between users: the
+    action does not enter $A$ in this member.}
+    \vspace{5pt}
+    \label{tab:mem_complex}
+    \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        Policy & NLPD & difference & rounds & decide (s) \\
+        \midrule
+        information gain per unit cost & $\mathbf{3.759}$ & $-1.961 \pm 0.193^{\dagger}$ & $96$ & $4.1\times10^{-1}$ \\
+        maximum entropy per unit cost & $5.116$ & $-0.603 \pm 0.363^{\dagger}$ & $96$ & $2.4\times10^{-1}$ \\
+        random & $5.623$ & $-0.097 \pm 0.272$ & $14$ & $2.3\times10^{-4}$ \\
+        nested-MC information gain & $5.699$ & $-0.021 \pm 0.157$ & $6$ & $7.4\times10^{1\phantom{-}}$ \\
+        expected information gain & $5.720$ & --- & $6$ & $2.5\times10^{-2}$ \\
+        $D$-optimality, natural coord. & $5.729$ & $+0.009 \pm 0.059$ & $6$ & $7.5\times10^{-3}$ \\
+        $D$-optimality, stabilised & $5.729$ & $+0.009 \pm 0.059$ & $6$ & $7.5\times10^{-3}$ \\
+        predictive information gain & $5.737$ & $+0.017 \pm 0.227$ & $6$ & $1.5\times10^{1\phantom{-}}$ \\
+        maximum entropy sampling & $6.154$ & $+0.434 \pm 0.169^{\dagger}$ & $6$ & $1.4\times10^{-2}$ \\
+        epistemic variance only & $6.258$ & $+0.538 \pm 0.192^{\dagger}$ & $6$ & $9.9\times10^{-3}$ \\
+        predictive variance & $6.298$ & $+0.578 \pm 0.205^{\dagger}$ & $6$ & $9.3\times10^{-3}$ \\
+        posterior sampling & $7.237$ & $+1.517 \pm 0.239^{\dagger}$ & $6$ & $7.1\times10^{-3}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp9-mimo-pilots/figures/summary}
+    \caption{MIMO pilot design. (a) the action geometry: leverage against codebook beam,
+    one line per pilot energy. The shape is the anisotropy of the simulated spatial
+    covariance and is what makes the beam a decision. (b) held-out loss against
+    cumulative pilot energy, so policies are compared at equal spend; the cost-aware and
+    cost-blind variants of each criterion separate further from one another than the two
+    criteria do. (c) paired terminal differences against expected information gain,
+    filled where they survive the Holm correction.}
+    \label{fig:mem_complex}
+\end{figure}
+
+Four findings. \emph{Cost normalisation dominates everything else}, worth
+$1.961 \pm 0.193$ nats, the largest effect anywhere in this paper, and enough that the
+cost-blind exact criterion is not distinguishable from random selection,
+$-0.097 \pm 0.272$ nats. This is Corollary~\ref{cor:splitting} rather than a surprise.
+The pilot energy is a $\nu$-component, and one pilot at sixteen units and sixteen at
+one unit on the same beam leave an identical $\Lambda$, which a direct check confirms.
+Splitting is therefore information-neutral at a fixed $\chi$-coordinate and can pay
+only through re-allocation across $\chi$-coordinates --- and here there are many to
+cover. Each user's channel carries four complex directions, so the candidate set has
+thirty-two (user, beam) pairs, and the traces show the cost-blind rule reaching six of
+them across $2.4$ beams while the cost-aware rule reaches $24.4$ across $7.1$. Total
+energy is conserved under concentration but coverage is not, and the held-out score
+averages over every beam, including the ones a concentrated policy never measured.
+
+\emph{The criteria separate, in the cleanest possible setting.} The conditional law is
+$\CN(B^{\Hermitian}\varphi(u), \Sigma)$, whose dispersion is $\Sigma$ whatever
+$\varphi(u)$ is, so $u$ does not enter $A$ at all and the measured range across all
+twenty-four actions is zero to machine precision for every user of every environment.
+At equal round count maximum entropy sampling is nonetheless worse than expected
+information gain by $0.434 \pm 0.169$ nats. With no action-dependence of $A$ to
+attribute this to, it is the channel-heterogeneity effect of
+Section~\ref{sec:class_coincidence} in isolation: the four users differ in noise level
+and the range of $A$ across users is $1.42$ nats. The over-selection is visible rather
+than merely inferred. Correlating a user's $A$ with how often a policy chooses it
+gives $0.45$ for maximum entropy sampling and $0.43$ for predictive variance against
+$0.18$ for expected information gain and $0.09$ for random selection, and the mean $A$
+of the users chosen is $1.75$ against $1.63$ and an unweighted average of $1.58$.
+Predictive entropy spends its budget where the noise is, which is what it is built to
+do and what makes it the wrong criterion for estimation.
+
+\emph{$D$-optimality needs no coordinate qualification here.} Its two coordinates agree
+to three decimal places and neither is distinguishable from the exact criterion,
+$+0.009 \pm 0.059$ nats, which is the prediction of Section~\ref{sec:class_dopt} for a
+family whose variance function is constant. Contrast the $0.424$ nats that separate
+the same two coordinates in the Poisson study below.
+
+\emph{This is the member in which a closed form buys the most.} Scoring one action
+exactly takes $4.2\times10^{-5}$ seconds against $1.6$ seconds for nested Monte Carlo
+at $N = 2000$, and the estimator is still in error by $0.147$ nats, five times the
+worst of any other member. The reason is that the strongest actions here carry over
+six nats, and a nested estimator needs of order $e^{\mathrm{EIG}}$ inner samples
+before its bias enters the $1/M$ regime \citep{rainforth2018nesting}, so the reference
+is not merely noisy but wrong by nats. Those actions are therefore verified without
+nesting, against Monte Carlo estimates of the two entropies and a numerical check that
+the predictive integrates to one.
+
+% ------------------------------------------------------------------
+
+\subsection{Gamma with a shape action}
+\label{sec:mem_gamma}
+
+\paragraph{Model}
+Here the action sets the shape of a gamma likelihood,
+%
+\begin{equation}
+    \label{eq:gg_model}
+    p(y \given \lambda, u) = \mathcal{G}\big(y \given k(u), \lambda\big) \,, \qquad
+    p(\lambda) = \mathcal{G}(\lambda \given a, b) \,,
+\end{equation}
+%
+so $y$ is the total waiting time for $k(u)$ events at unknown rate $\lambda$, and
+$k(u)$ is the pseudo-count increment of \eqref{eq:increment}: a $\nu$-action. The
+predictive is a compound gamma, equivalently $y = b\,T$ with
+$T \sim \Bpr(k(u), a)$,
+%
+\begin{equation}
+    \label{eq:gg_predictive}
+    p(y \given u, \mathcal{D}) = \frac{\Gamma(a + k)}{\Gamma(k)\Gamma(a)}
+        \, \frac{b^{a} \, y^{k-1}}{(b + y)^{a + k}} \,, \qquad k = k(u) \,,
+\end{equation}
+%
+and both entropies are closed form,
+%
+\begin{align}
+    \ent{p(y \given u,\mathcal{D})} &= \ln B(k, a) + (k + a)\big(\psi(k + a) - \psi(a)\big)
+        - (k - 1)\big(\psi(k) - \psi(a)\big) + \ln b \,, \label{eq:gg_H} \\
+    A(u) &= k + \ln \Gamma(k) + (1 - k)\psi(k) - \psi(a) + \ln b \,. \label{eq:gg_A}
+\end{align}
+%
+This is the only member in which no series appears anywhere: the expected information
+gain is \eqref{eq:gg_H} minus \eqref{eq:gg_A}, evaluated in constant time. It is also
+the member for which the two coordinates of Section~\ref{sec:class_dopt} coincide.
+
+\paragraph{In the literature}
+Waiting-time sensing with a controllable number of awaited events is the natural model
+for a sequential life test, where the decision is how many failures to wait for at a
+given stress, and Shannon-information designs for accelerated life testing were
+developed on exactly this structure \citep{verdinelli1993shannon}. The same shape is
+what a Fisher-information utility for exponential families acts on
+\citep{walker2016bayesian, overstall2022properties}. Compared with the count members
+below, this one is under-used as a sensing model relative to how convenient it is: it
+is the cheapest member in the catalogue and it separates the criteria more sharply than
+any other synthetic study here.
+
+\paragraph{Benchmark}
+Four channels heterogeneous in prior shape and rate, with a grid of awaited-event
+counts. The range of $A$ over $\mathcal{S}$ is $6.10$ nats, the largest in the
+catalogue, and Table~\ref{tab:mem_gamma} shows the consequence.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{Gamma with a shape action. Held-out negative log predictive density after
+    twenty-five measurements over thirty environments, lower better; conventions as in
+    Table~\ref{tab:mem_gaussian}. The range of $A$ over $\mathcal{S}$ is $6.10$ nats.
+    The three policies at $+0.000 \pm 0.000$ selected the same action as expected
+    information gain at every round of every environment.}
+    \vspace{5pt}
+    \label{tab:mem_gamma}
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        Policy & NLPD & difference & decide (s) \\
+        \midrule
+        expected information gain & $\mathbf{1.377}$ & --- & $8.2\times10^{-3}$ \\
+        predictive information gain & $\mathbf{1.377}$ & $+0.000 \pm 0.000$ & $1.8\times10^{0\phantom{-}}$ \\
+        $D$-optimality, stabilised & $\mathbf{1.377}$ & $+0.000 \pm 0.000$ & $2.5\times10^{-3}$ \\
+        $D$-optimality, natural coord. & $\mathbf{1.377}$ & $+0.000 \pm 0.000$ & $2.4\times10^{-3}$ \\
+        nested-MC information gain & $1.379$ & $+0.002 \pm 0.006$ & $9.4\times10^{-1}$ \\
+        epistemic variance only & $1.434$ & $+0.058 \pm 0.039^{\dagger}$ & $1.4\times10^{-3}$ \\
+        random & $1.449$ & $+0.072 \pm 0.031^{\dagger}$ & $4.2\times10^{-4}$ \\
+        predictive variance & $1.491$ & $+0.115 \pm 0.042^{\dagger}$ & $8.4\times10^{-4}$ \\
+        maximum entropy sampling & $1.516$ & $+0.139 \pm 0.042^{\dagger}$ & $5.1\times10^{-3}$ \\
+        posterior sampling & $1.626$ & $+0.249 \pm 0.066^{\dagger}$ & $9.4\times10^{-4}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp2-bounded-continuous/figures/summary}
+    \caption{Gamma with a shape action, panels as in Figure~\ref{fig:mem_gaussian}.}
+    \label{fig:mem_gamma}
+\end{figure}
+
+The striking entry is the block of exact ties. Both $D$-optimality variants and the
+prediction-oriented criterion reproduce the exact information gain's decision at every
+round of every environment, so their paired differences are identically zero rather
+than merely small. The variance-stabilised $D$-optimality does this at
+$2.5\times10^{-3}$ seconds per environment against $1.8$ seconds for the
+prediction-oriented criterion, a factor of $700$. Meanwhile maximum entropy sampling
+and predictive variance are both worse than random selection, by $0.067$ and $0.043$
+nats, which is the coincidence condition failing hard: with $6.10$ nats of variation in
+$A$ across the candidate set, the entropy criterion is dominated by the term that
+measures irreducible noise. The epistemic variance, which discards that term, is the
+one moment-based heuristic that stays ahead of random selection here.
+
+% ------------------------------------------------------------------
+
+\subsection{Poisson with an exposure action}
+\label{sec:mem_poisson}
+
+This is the most heavily used member of the catalogue and the one with the largest
+literature, so it carries three benchmarks: a synthetic grid that isolates the
+coordinate, a physical survey problem, and a comparison against a published
+non-conjugate method on a task both can perform.
+
+\paragraph{Model}
+The canonical $\nu$-action lets the unknown be a rate and the action set a known gain
+acting multiplicatively on the mean,
+%
+\begin{equation}
+    \label{eq:m2_model}
+    p(y \given \lambda, u) = \mathcal{P}\big(y \given f(u) \lambda\big) \,,
+    \qquad
+    p(\lambda) = \mathcal{G}(\lambda \given a, b) \,,
+\end{equation}
+%
+whose predictive is negative binomial,
+%
+\begin{equation}
+    \label{eq:m2_predictive}
+    p(y \given u, \mathcal{D}) = \NBin\Big(y \given a, \, \frac{f(u)}{b + f(u)}\Big) \,,
+\end{equation}
+%
+with
+%
+\begin{equation}
+    \label{eq:m2_decomposition}
+    \Var{p(y \given u, \mathcal{D})}{y} = \underbrace{f(u) \frac{a}{b}}_{\text{aleatoric}} + \underbrace{f(u)^{2} \frac{a}{b^{2}}}_{\text{epistemic}} \,,
+\end{equation}
+%
+of degrees one and two, as Proposition~\ref{prop:degree_gap} requires. Writing
+$s(u) = f(u)/b$,
+%
+\begin{align}
+    A(u) &= a s - a s \big(\ln s + \psi(a+1)\big) + \Ex{p(y \given u, \mathcal{D})}{\ln \Gamma(y + 1)} \,,
+        \label{eq:nb_A} \\
+    I(\theta; y \given u) &= a \ln(1 + s) - a s + a s\big(\psi(a+1) + \ln(1+s)\big)
+        + \ln \Gamma(a) - \Ex{p(y \given u, \mathcal{D})}{\ln \Gamma(a + y)} \,. \label{eq:nb_eig}
+\end{align}
+%
+Two features distinguish this member. The term
+$\Ex{p(y \given u, \mathcal{D})}{\ln\Gamma(y+1)}$ in \eqref{eq:nb_A} cancels from
+\eqref{eq:nb_eig}, so the expected information gain needs one series where the
+predictive entropy needs two, and the more elaborate criterion is therefore not the
+more expensive one to evaluate. And
+\eqref{eq:nb_eig} is where Remark~\ref{rem:conditioning} applies, so it should be
+evaluated by accumulating the divergence term by term over the support rather than by
+differencing the elementary parts.
+
+\paragraph{In the literature}
+Exposure-controlled counting is where active sensing is most visibly practised.
+\citet{loredo2004bayesian} allocates observing time in astronomy by expected
+information gain on exactly this model. Infotaxis \citep{vergassola2007infotaxis}
+searches for a source of a turbulent plume by maximising the expected reduction in
+entropy of a belief over source position, with Poisson detection statistics;
+entrotaxis \citep{hutchinson2018entrotaxis} substitutes predictive entropy for the
+information gain, and \citet{loisy2022searching} provides a reference implementation
+and a systematic comparison against alternatives. The same structure drives
+information-driven radiological search \citep{ristic2010information} and
+particle-filter-based active sensing more broadly \citep{ryan2010particle}. In
+sequencing, the multiplicative-gain count model with a gamma or negative binomial
+prior is the standard tool \citep{love2014moderated}, where the exposure is read
+depth. Note that infotaxis and its descendants sit \emph{outside} the class as
+published, because their belief is a grid or particle set over source position rather
+than a conjugate prior over a rate; the conjugate member applies when the geometry is
+known and the emission strength is not.
+
+\paragraph{Benchmark 1: a synthetic exposure grid}
+Six channels with exposures spaced geometrically over $[0.1, 30]$, heterogeneous in
+prior shape and mean rate --- the combination that makes predictive entropy prefer
+bright channels over uncertain ones. The range of $A$ over $\mathcal{S}$ is $4.18$
+nats. Table~\ref{tab:mem_poisson} is the result.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{Poisson with an exposure action. Held-out negative log predictive density
+    after twenty-five measurements over thirty environments, lower better; conventions
+    as in Table~\ref{tab:mem_gaussian}. The range of $A$ over $\mathcal{S}$ is $4.18$
+    nats, of which $2.63$ lies along the exposure grid of a single channel.}
+    \vspace{5pt}
+    \label{tab:mem_poisson}
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        Policy & NLPD & difference & decide (s) \\
+        \midrule
+        predictive information gain & $\mathbf{1.994}$ & $-0.000 \pm 0.005$ & $3.7\times10^{1\phantom{-}}$ \\
+        expected information gain & $\mathbf{1.994}$ & --- & $1.7\times10^{-1}$ \\
+        nested-MC information gain & $\mathbf{1.994}$ & $+0.000 \pm 0.007$ & $1.0\times10^{0\phantom{-}}$ \\
+        $D$-optimality, stabilised & $1.998$ & $+0.004 \pm 0.004$ & $2.4\times10^{-3}$ \\
+        epistemic variance only & $2.017$ & $+0.023 \pm 0.013^{\dagger}$ & $1.6\times10^{-3}$ \\
+        predictive variance & $2.075$ & $+0.081 \pm 0.027^{\dagger}$ & $7.9\times10^{-4}$ \\
+        random & $2.080$ & $+0.086 \pm 0.023^{\dagger}$ & $3.6\times10^{-4}$ \\
+        maximum entropy sampling & $2.092$ & $+0.098 \pm 0.028^{\dagger}$ & $1.6\times10^{-1}$ \\
+        posterior sampling & $2.204$ & $+0.210 \pm 0.053^{\dagger}$ & $8.9\times10^{-4}$ \\
+        $D$-optimality, natural coord. & $2.451$ & $+0.457 \pm 0.056^{\dagger}$ & $2.5\times10^{-3}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp3-unbounded-discrete/figures/summary}
+    \caption{Poisson with an exposure action, panels as in
+    Figure~\ref{fig:mem_gaussian}.}
+    \label{fig:mem_poisson}
+\end{figure}
+
+The information criteria are mutually indistinguishable and the entropy and variance
+heuristics are all significantly worse; maximum entropy sampling is worse than random
+selection, at $+0.098$ against $+0.086$ nats. Local $D$-optimality in its natural
+coordinate fails outright: the expected Fisher information of a Poisson observation is
+$f(u)/\lambda$, so the criterion ranks channels by the reciprocal of their mean rate,
+spends the whole budget on the dimmest, and finishes $0.457 \pm 0.056$ nats behind. In
+the variance-stabilising coordinate the same criterion costs the same and is not
+distinguishable from the exact one. This member is also where the series count of the
+two entropy expressions can be checked against wall clock, and the check is a wash:
+maximum entropy sampling costs $1.6\times10^{-1}$ seconds per environment against
+$1.7\times10^{-1}$ for the exact information gain, so the extra series the entropy
+needs does not show up above timing noise. What the arithmetic rules out is the
+intuitive ordering in which the information gain is the dearer of the two.
+
+Note also that this member supplies the counterexample to the converse of
+Proposition~\ref{prop:coincidence}. Restricted to a single channel, $A$ varies by
+$2.63$ nats along the exposure grid, and yet both criteria are strictly increasing in
+the exposure and induce identical rank orders. Divergence requires that $A$ vary in a
+direction competing with the information term, which is what heterogeneous channels
+supply and a single exposure grid does not.
+
+\paragraph{Benchmark 2: surveying plume sources}
+A mobile sensor surveys six independent sources of unknown emission strength in a
+turbulent flow. At a standoff $d$ from a source of strength $\lambda$, detections in a
+dwell of duration $t$ are Poisson with mean $t \, \kappa(d) \, \lambda$, where
+$\kappa$ is the mean number of detections per unit dwell that the plume delivers at
+that standoff. The action is the pair $(d, t)$, so the exposure is
+$f(u) = t(u) \kappa(d(u))$: a known scalar multiplying an unknown rate, hence a
+$\nu$-action, and the member applies unchanged. The attenuation is not modelled here
+but read from the OTTO package \citep{loisy2022searching}, the reference
+implementation of the source-tracking problem for the plume model of
+\citet{vergassola2007infotaxis}; the resulting $\kappa$ spans four orders of
+magnitude, from $1.72$ detections per unit dwell at a quarter of a correlation length
+to $1.6 \times 10^{-4}$ at eight. Seven standoffs and three dwells,
+$t \in \{1, 4, 16\}$, give twenty-one actions, and dwell time is the budget, fixed at
+ninety-six units, so policies take different numbers of rounds to spend the same time.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{Plume survey. Held-out negative log predictive density after a dwell budget
+    of ninety-six over thirty environments, lower better; conventions as in
+    Table~\ref{tab:mem_gaussian}, with a Holm correction over eleven comparisons.
+    Rounds is the number of measurements the budget bought.}
+    \vspace{5pt}
+    \label{tab:mem_plume}
+    \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        Policy & NLPD & difference & rounds & decide (s) \\
+        \midrule
+        predictive information gain & $\mathbf{1.679}$ & $-0.001 \pm 0.003$ & $6$ & $6.0\times10^{1\phantom{-}}$ \\
+        expected information gain & $1.680$ & --- & $6$ & $1.2\times10^{-1}$ \\
+        $D$-optimality, stabilised & $1.680$ & $+0.000 \pm 0.001$ & $6$ & $1.5\times10^{-3}$ \\
+        information gain per unit cost & $1.681$ & $+0.001 \pm 0.012$ & $96$ & $1.7\times10^{0\phantom{-}}$ \\
+        nested-MC information gain & $1.681$ & $+0.001 \pm 0.004$ & $6$ & $3.9\times10^{-1}$ \\
+        epistemic variance only & $1.701$ & $+0.021 \pm 0.011^{\dagger}$ & $6$ & $9.7\times10^{-4}$ \\
+        predictive variance & $1.727$ & $+0.048 \pm 0.021^{\dagger}$ & $6$ & $5.5\times10^{-4}$ \\
+        maximum entropy sampling & $1.749$ & $+0.069 \pm 0.031^{\dagger}$ & $6$ & $9.7\times10^{-2}$ \\
+        maximum entropy per unit cost & $1.886$ & $+0.206 \pm 0.042^{\dagger}$ & $96$ & $1.5\times10^{0\phantom{-}}$ \\
+        random & $1.901$ & $+0.221 \pm 0.051^{\dagger}$ & $14$ & $2.1\times10^{-4}$ \\
+        $D$-optimality, rate coordinate & $2.104$ & $+0.424 \pm 0.059^{\dagger}$ & $6$ & $1.6\times10^{-3}$ \\
+        posterior sampling & $2.124$ & $+0.444 \pm 0.063^{\dagger}$ & $6$ & $2.2\times10^{-4}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp8-plume-survey/figures/summary}
+    \caption{Plume survey. (a) the sensing geometry taken from OTTO: exposure against
+    standoff, one line per dwell. (b) held-out loss against cumulative dwell, so
+    policies are compared at equal spend rather than at equal round count;
+    $D$-optimality in the rate coordinate is flat because it commits to a single source,
+    and its stabilised form is indistinguishable from expected information gain.
+    (c) paired terminal differences against expected information gain, filled where they
+    survive the Holm correction.}
+    \label{fig:mem_plume}
+\end{figure}
+
+The physical study reproduces the synthetic one on the questions they share and adds
+two. The range of $A$ over the candidate set is $4.73$ nats, comparable to the
+synthetic grid, so the separation Proposition~\ref{prop:coincidence} permits is
+realised in a problem whose physics was not chosen to produce it, and maximum entropy
+sampling is worse than the exact criterion by $0.069 \pm 0.031$ nats. $D$-optimality
+again separates its two coordinates by the largest margin in the catalogue: in the rate
+coordinate it commits to the single weakest source and never revisits the other five,
+so its loss is nearly flat in Figure~\ref{fig:mem_plume}(b), while in the
+variance-stabilising coordinate it is indistinguishable from the exact criterion at a
+hundredth of its cost.
+
+The first addition is that cost normalisation is worth nothing here,
+$+0.001 \pm 0.012$ nats, despite buying ninety-six measurements where the cost-blind
+rule buys six. This is Corollary~\ref{cor:splitting}: sixteen dwells of unit length
+leave exactly the same posterior law as one dwell of length sixteen, which a direct
+check confirms at equal total exposure, $1.669 \pm 0.011$ against
+$1.655 \pm 0.010$ nats. A source carries one unknown scalar, so six rounds already
+suffice to visit six sources and there is nothing to re-allocate --- the opposite of
+the pilot study of Section~\ref{sec:mem_complex}, where the parameter has more
+directions than the budget has measurements. The second addition is negative: the
+standoff choice turns out not to be a trade-off. Every criterion sits at the closest
+standoff, and adding a travel charge linear in distance leaves it optimal, because
+attenuation falls four orders of magnitude across the grid while any time-linear charge
+rises by a factor of eight. The decisions that matter are the dwell length and the
+allocation between sources.
+
+\paragraph{Benchmark 3: against a published non-conjugate method}
+Every expensive arm above is nested Monte Carlo applied to a model that does have an
+analytic marginal, so those comparisons are internal to the class. A control has to
+hold the criteria fixed and move outside it. Infotaxis and entrotaxis are published
+policies on the source-tracking problem of \citet{vergassola2007infotaxis} and
+\citet{hutchinson2018entrotaxis}, in which the belief is a grid over the position and
+emission rate of a source and no analytic marginal exists, so the two criteria must be
+approximated from the belief itself. Entrotaxis is implemented inside the infotaxis
+loop of the reference simulator \citep{loisy2022searching}, which is what makes the
+cost comparison exact: infotaxis already forms, for each candidate move, the
+predictive distribution over the number of hits and averages the posterior entropy
+against it, and entrotaxis is the Shannon entropy of that same distribution, so the
+two share every expensive step and differ only in a final reduction, timed separately.
+The expected-information-gain arm reproduces the simulator's own infotaxis to a
+maximum criterion difference of zero and selects the same action at all $130$ steps of
+six episodes, so what is compared is the criterion and not a reimplementation of it.
+
+\emph{The cost result goes against the class.} Scoring one candidate costs
+$1.4\times10^{-4}$ seconds under infotaxis and $7.3\times10^{-5}$ under entrotaxis,
+against $7.1\times10^{-6}$ to $1.3\times10^{-4}$ seconds for the analytic members of
+Table~\ref{tab:cost} and $8.7\times10^{-2}$ to $1.6$ seconds for nested Monte Carlo on
+those same members. At the standard two-dimensional configuration a non-conjugate grid
+belief therefore costs about what an analytic predictive costs, three to four orders
+of magnitude below the nested estimator. The absence of a closed form is not by itself
+expensive, and a claim that it is would not survive contact with this problem.
+
+What the control does establish is a statement about scaling. The analytic cost of
+\eqref{eq:cost} is independent of the belief representation, whereas the grid cost is
+linear in it: over the sweep of Table~\ref{tab:control} the log-log slope of infotaxis
+cost against cell count is $0.98$ above two thousand cells, and $0.69$ over the whole
+range, the lower figure reflecting a fixed overhead that dominates the smallest grids
+rather than a sublinear law. At the largest configuration measured the cost is
+twenty-seven times the dearest analytic member, and a realistic three-dimensional
+search grid is far larger than forty-one cells per side. For an enumerative belief
+over a small discrete state space the operative contrast is therefore
+$\mathcal{O}(1)$ against $\mathcal{O}(\text{cells})$ rather than $\mathcal{O}(1)$
+against $\mathcal{O}(NM)$, which is a third position between the two that
+\eqref{eq:cost} names, and the one that several methods in Table~\ref{tab:map}
+actually occupy.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{8pt}
+    \centering
+    \scriptsize
+    \caption{Cost of scoring one candidate under a grid belief, against the size of that
+    belief. Both policies evaluate their criterion on the same propagated belief and
+    differ only in the final reduction, so the difference between the columns is the
+    reduction alone. The analytic members of Table~\ref{tab:cost} cost
+    $7.1\times10^{-6}$ to $1.3\times10^{-4}$ seconds per action irrespective of any
+    belief size, since they carry no belief representation to enumerate. Timings are
+    single-machine and single-threaded.}
+    \vspace{5pt}
+    \label{tab:control}
+    \begin{tabular}{@{}rrrrr@{}}
+        \toprule
+        Dimension & Cells per side & Cells & Infotaxis (s) & Entrotaxis (s) \\
+        \midrule
+        1 & 201 & 201 & $5.1\times10^{-5}$ & $3.7\times10^{-5}$ \\
+        1 & 501 & 501 & $5.9\times10^{-5}$ & $4.1\times10^{-5}$ \\
+        2 & 21 & 441 & $6.8\times10^{-5}$ & $3.9\times10^{-5}$ \\
+        2 & 53 & 2809 & $1.6\times10^{-4}$ & $6.4\times10^{-5}$ \\
+        2 & 101 & 10201 & $3.1\times10^{-4}$ & $1.2\times10^{-4}$ \\
+        2 & 151 & 22801 & $9.0\times10^{-4}$ & $3.1\times10^{-4}$ \\
+        3 & 21 & 9261 & $4.1\times10^{-4}$ & $1.0\times10^{-4}$ \\
+        3 & 41 & 68921 & $3.5\times10^{-3}$ & $1.1\times10^{-3}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp10-otto-control/figures/summary}
+    \caption{Infotaxis against entrotaxis inside the reference source-tracking
+    simulator: the criterion is varied and the model and belief representation are held
+    fixed, which is the reverse of the other benchmarks.}
+    \label{fig:mem_control}
+\end{figure}
+
+On accuracy the control is emphatically positive, and on a scale the synthetic grids
+do not reach. Along the trajectory infotaxis itself induces, the two criteria select
+the same move in $51.5\%$ of $1014$ decisions, and following predictive entropy
+instead gives up $0.054$ nats of information gain on average, $15.9\%$ of what was
+available. Along the trajectory entrotaxis induces the agreement falls to $11.1\%$ of
+$5217$ decisions and the mean forgone gain rises to $0.498$ nats, $81.9\%$ of what was
+available, with the shortfall bimodal and a large mass near one nat. The consequence
+for the task is correspondingly large: over thirty episodes with a four-hundred-step
+cap, infotaxis locates the source in every episode with a mean of $33.8$ steps, while
+entrotaxis does so in $63\%$ of episodes with a censored mean of $173.9$. Three limits
+should be kept in view. The two agreement rows are collected along each criterion's
+own trajectory, so they are not measured at the same belief states and the difference
+mixes the effect of the criterion with the effect of where the trajectory went. The
+wall-clock figures compare a belief update vectorised over cells against scalar
+special-function evaluations, so the constant factors are not strictly comparable and
+the scaling exponent is the robust part of Table~\ref{tab:control}. And this problem
+locates a source of unknown position, whereas Benchmark~2 estimates the emission
+strength of sources at known positions, so the two must not be read as a head-to-head
+on sensing performance.
+
+% ------------------------------------------------------------------
+
+\subsection{Binomial with a trial-count action}
+\label{sec:mem_binomial}
+
+\paragraph{Model}
+When the action sets the number of trials the likelihood is binomial with a beta prior,
+%
+\begin{equation}
+    \label{eq:bb_model}
+    p(y \given p, u) = \mathcal{B}\big(y \given n(u), p\big) \,, \qquad
+    p(p) = \Bet(p \given \alpha, \beta) \,,
+\end{equation}
+%
+and the predictive is beta-binomial. Writing the beta prior in the form
+\eqref{eq:dyprior} gives $\chi = \alpha$ and $\nu = \alpha + \beta$, and the likelihood
+contributes $\exp(y\theta - n(u)A(\theta))$ with $\theta = \ln\{p/(1-p)\}$ and
+$A(\theta) = \ln(1 + e^{\theta})$, so $n(u)$ is the pseudo-count increment.
+Appendix~\ref{appx:binomial} gives $A(u)$ and the information gain; every quantity is a
+sum over the $n(u) + 1$ possible outcomes, so no truncation decision arises, which
+makes this the most straightforward member to implement correctly. The variance
+decomposition is of degrees one and two in $n(u)$, as
+Proposition~\ref{prop:degree_gap} requires.
+
+\paragraph{In the literature}
+This member is the workhorse of adaptive testing. QUEST places each trial at the
+current most probable Bayesian estimate of a psychometric threshold
+\citep{watson1983quest}; the $\Psi$-method replaces that rule with explicit expected
+information gain over a two-dimensional psychometric parameter and is, in the
+terminology here, exact greedy expected information gain on a binomial member with a
+trial-count and stimulus-level action \citep{kontsevich1999bayesian}. Model-based dose
+finding does the same thing with a toxicity probability in place of a detection
+probability \citep{oquigley1990continual}. The count-modelling side of the same
+structure, with a trial or exposure count chosen for statistical power rather than
+adaptively, is standard in sequencing \citep{love2014moderated}. What these
+literatures largely do not do is compare their criterion against the alternatives of
+Section~\ref{sec:criteria}, which the benchmark below does.
+
+\paragraph{Benchmark}
+Channels heterogeneous in prior concentration with a grid of trial counts; the range of
+$A$ over $\mathcal{S}$ is $2.83$ nats.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{Binomial with a trial-count action. Held-out negative log predictive density
+    after twenty-five measurements over thirty environments, lower better; conventions as
+    in Table~\ref{tab:mem_gaussian}. The range of $A$ over $\mathcal{S}$ is $2.83$ nats.}
+    \vspace{5pt}
+    \label{tab:mem_binomial}
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        Policy & NLPD & difference & decide (s) \\
+        \midrule
+        expected information gain & $\mathbf{1.528}$ & --- & $6.5\times10^{-2}$ \\
+        predictive information gain & $1.529$ & $+0.001 \pm 0.003$ & $8.8\times10^{0\phantom{-}}$ \\
+        $D$-optimality, stabilised & $1.533$ & $+0.005 \pm 0.008$ & $2.8\times10^{-3}$ \\
+        epistemic variance only & $1.536$ & $+0.008 \pm 0.008$ & $1.8\times10^{-3}$ \\
+        nested-MC information gain & $1.542$ & $+0.013 \pm 0.012$ & $1.0\times10^{0\phantom{-}}$ \\
+        predictive variance & $1.561$ & $+0.033 \pm 0.014^{\dagger}$ & $1.0\times10^{-3}$ \\
+        maximum entropy sampling & $1.594$ & $+0.066 \pm 0.031^{\dagger}$ & $3.3\times10^{-2}$ \\
+        random & $1.622$ & $+0.094 \pm 0.018^{\dagger}$ & $4.1\times10^{-4}$ \\
+        posterior sampling & $1.806$ & $+0.278 \pm 0.059^{\dagger}$ & $1.0\times10^{-3}$ \\
+        $D$-optimality, natural coord. & $1.954$ & $+0.426 \pm 0.062^{\dagger}$ & $3.0\times10^{-3}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp4-bounded-discrete/figures/summary}
+    \caption{Binomial with a trial-count action, panels as in
+    Figure~\ref{fig:mem_gaussian}.}
+    \label{fig:mem_binomial}
+\end{figure}
+
+The pattern is the same as in the other $\nu$-members and slightly milder. The
+information criteria and the two cheap surrogates that respect the coordinate ---
+stabilised $D$-optimality and the epistemic variance --- are mutually
+indistinguishable, at costs spanning four orders of magnitude; predictive variance and
+maximum entropy sampling are significantly worse; and $D$-optimality in the natural
+coordinate is worse than random selection by a wide margin. It is worth noting that
+the criterion the psychophysics literature settled on, exact greedy information gain
+\citep{kontsevich1999bayesian}, is the best policy here, and that the criterion the
+same literature started from, place-the-trial-at-the-current-estimate
+\citep{watson1983quest}, is closest in spirit to posterior sampling, which is second
+worst.
+
+% ------------------------------------------------------------------
+
+\subsection{Multinomial with a trial-count action}
+\label{sec:mem_multinomial}
+
+\paragraph{Model}
+A multinomial likelihood with a Dirichlet prior and action-controlled trial count gives
+a Dirichlet-multinomial predictive. Writing $\theta_{k} = \ln(\pi_{k}/\pi_{K})$ and
+$A(\theta) = -\ln\pi_{K}$ puts the Dirichlet in the form \eqref{eq:dyprior} with
+$\chi = (\alpha_{1}, \dots, \alpha_{K-1})$ and $\nu = \sum_{k}\alpha_{k}$, and the
+likelihood again contributes a pseudo-count $n(u)$; Appendix~\ref{appx:multinomial}
+records the variance decomposition. This member is where the second term of
+\eqref{eq:cost} dominates the first: every quantity is a finite sum over the
+compositions of $n(u)$ into $K$ parts, so the support has
+$\binom{n + K - 1}{K - 1}$ terms and grows combinatorially when categories and trials
+grow together. It is the member that keeps \eqref{eq:cost} from being read as a claim
+that exactness is free.
+
+\paragraph{In the literature}
+Categorical counting with a controllable trial budget is common as a design problem and
+rare as an \emph{adaptive} one. Allocation of a fixed number of trials across
+categories is classical survey sampling; adaptive allocation appears in sequencing
+depth decisions \citep{love2014moderated} and in active learning over discrete
+outcomes \citep{houlsby2014cold}, but we are not aware of a standard named
+active-sensing method whose observation model is a Dirichlet-multinomial with an
+action-controlled trial count. This row is therefore thinner on literature than the
+others, and is included because the closed forms exist and because it exhibits the
+cost limit of the class.
+
+\paragraph{Benchmark}
+Three categories, channels heterogeneous in Dirichlet concentration, a grid of trial
+counts; the range of $A$ over $\mathcal{S}$ is $3.89$ nats.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{10pt}
+    \centering
+    \scriptsize
+    \caption{Multinomial with a trial-count action. Held-out negative log predictive
+    density after twenty-five measurements over thirty environments, lower better;
+    conventions as in Table~\ref{tab:mem_gaussian}. The range of $A$ over $\mathcal{S}$
+    is $3.89$ nats.}
+    \vspace{5pt}
+    \label{tab:mem_multinomial}
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        Policy & NLPD & difference & decide (s) \\
+        \midrule
+        $D$-optimality, stabilised & $\mathbf{2.676}$ & $-0.006 \pm 0.007$ & $3.5\times10^{-3}$ \\
+        predictive information gain & $2.677$ & $-0.005 \pm 0.011$ & $8.5\times10^{0\phantom{-}}$ \\
+        nested-MC information gain & $2.681$ & $-0.002 \pm 0.012$ & $7.3\times10^{-1}$ \\
+        expected information gain & $2.682$ & --- & $1.4\times10^{-1}$ \\
+        epistemic variance only & $2.687$ & $+0.005 \pm 0.012$ & $1.2\times10^{-2}$ \\
+        predictive variance & $2.713$ & $+0.031 \pm 0.018^{\dagger}$ & $1.0\times10^{-2}$ \\
+        maximum entropy sampling & $2.764$ & $+0.081 \pm 0.035^{\dagger}$ & $5.3\times10^{-2}$ \\
+        random & $2.785$ & $+0.103 \pm 0.034^{\dagger}$ & $4.0\times10^{-4}$ \\
+        posterior sampling & $2.897$ & $+0.215 \pm 0.078^{\dagger}$ & $2.1\times10^{-3}$ \\
+        $D$-optimality, natural coord. & $3.014$ & $+0.331 \pm 0.071^{\dagger}$ & $9.2\times10^{-3}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/exp6-multivariate-discrete/figures/summary}
+    \caption{Multinomial with a trial-count action, panels as in
+    Figure~\ref{fig:mem_gaussian}.}
+    \label{fig:mem_multinomial}
+\end{figure}
+
+The nominal best policy is the cheapest one, stabilised $D$-optimality at
+$3.5\times10^{-3}$ seconds, and it is not distinguishable from the exact criterion at
+$1.4\times10^{-1}$ or from the prediction-oriented criterion at $8.5$ seconds. Since
+this is also the member whose exact criterion is the one most exposed to combinatorial
+growth in the support sum, the practical reading for this row is that the cheap
+coordinate-correct surrogate is the sensible default and the exact criterion is the
+reference one validates it against.
+
+% ------------------------------------------------------------------
+
+\subsection{Poisson with a generalised inverse Gaussian mixing law}
+\label{sec:mem_sichel}
+
+\paragraph{Model}
+Let the mixing law be $\mathrm{GIG}(p, a, b)$, with density proportional to
+$\lambda^{p-1}\exp\{-(a/\lambda + b\lambda)/2\}$, and let the likelihood be
+$\mathcal{P}(y \given f(u)\lambda)$. Then
+%
+\begin{equation}
+    \label{eq:sichel_posterior}
+    p(\lambda \given y, u) = \mathrm{GIG}\big(\lambda \given p + y, \; a, \; b + 2 f(u)\big) \,,
+\end{equation}
+%
+so conjugacy is preserved and the exposure enters the second scale parameter
+additively: a $\nu$-action. The marginal is the Sichel law
+\citep{sichel1971family}, whose normalising constants are modified Bessel functions of
+the second kind, and whose information quantities require the same one-dimensional
+support sum as the negative binomial of Section~\ref{sec:mem_poisson}.
+
+\paragraph{Why it is in the catalogue}
+This member answers a standing objection to the class. A gamma-Poisson pair fixes the
+relation between predictive mean and variance, and the count-modelling literature
+treats that as a restriction to be escaped by adding a free dispersion parameter. The
+generalised inverse Gaussian supplies one without leaving the class. Its Bessel
+functions overflow in double precision at moderate order and must be evaluated in log
+space, which is the second instance of Remark~\ref{rem:conditioning}.
+
+\paragraph{No benchmark}
+This member is catalogued rather than exercised numerically. Its acquisition
+quantities need the same machinery as Section~\ref{sec:mem_poisson} and would be
+expected to behave the same way, but that expectation is not tested here and should not
+be read as a result.
+
+% ------------------------------------------------------------------
+
+\subsection{Exponential with a rate gain: the degenerate member}
+\label{sec:mem_degenerate}
+
+Placing the action on the rate of an exponential likelihood,
+$p(y \given \lambda, u) = \Expo(y \given c(u)\lambda)$ with a gamma prior, preserves
+conjugacy and yields a Lomax predictive. It satisfies every requirement of
+Definition~\ref{def:action} and is useless for sensing: the law of $c(u)y$ is free of
+$c(u)$, so the increment law does not vary with the action, the posterior
+$\mathcal{G}(\lambda \given a+1, b + c(u)y)$ does not either, and the expected
+information gain is exactly constant over the action space. Both components of
+\eqref{eq:ltv_T} scale as $c(u)^{-2}$, so the degree gap of
+Proposition~\ref{prop:degree_gap} is absent, which is the checkable symptom.
+
+No benchmark is run because there is nothing to compare: every policy in
+Section~\ref{sec:criteria} is indifferent between all actions, and random selection is
+optimal. The row is in the catalogue because it is the counterexample to the
+inference ``the model is conjugate, therefore an acquisition problem is worth posing''.
+
+% ------------------------------------------------------------------
+
+\subsection{Cost across the catalogue}
+\label{sec:mem_cost}
+
+The per-member tables above report the cost of a policy's decisions inside a
+sequential loop, which mixes the cost of the criterion with the size of the candidate
+set. Table~\ref{tab:cost} isolates the cost of scoring \emph{one} action, and compares
+it against nested Monte Carlo in two ways: at a fixed sample budget, and at a fixed
+accuracy.
+
+\begin{table}[t]
+    \setlength{\arrayrulewidth}{0.8mm}
+    \setlength{\tabcolsep}{7pt}
+    \centering
+    \scriptsize
+    \caption{Cost of scoring one action, at matched budget and at matched accuracy. The
+    exact acquisition is the reference throughout. Columns three and four give the
+    nested-Monte-Carlo cost and error at the fixed budget $N = M = 2000$; column five
+    gives the wall clock the same estimator needs to reach a root-mean-square error of
+    $10^{-3}$ nats against the exact value, an order of magnitude below the smallest
+    effect the benchmarks resolve. All columns are averaged over the action grid. A
+    dagger marks a lower bound, where the estimator's bias was still smaller than its own
+    standard error at the largest affordable sample size and the error was therefore
+    taken as the standard deviation alone. A double dagger marks the two members whose
+    target lies more than five hundredfold beyond the measured ladder and is better read
+    as out of reach than as a figure. Timings are single-machine and single-threaded,
+    measured one member at a time on an otherwise idle machine.}
+    \vspace{5pt}
+    \label{tab:cost}
+    \begin{tabular}{@{}llrrrr@{}}
+        \toprule
+        & & & \multicolumn{3}{c}{nested Monte Carlo} \\
+        \cmidrule(lr){4-6}
+        Member & Predictive & exact (s) & at $N{=}2000$ (s) & error (nats) & to $10^{-3}$ (s) \\
+        \midrule
+        Gaussian, location & Student-$t$ & $1.6\times10^{-5}$ & $1.0\times10^{-1}$ & $0.0124$ & $4.1\times10^{3\dagger}$ \\
+        gamma, shape & compound gamma & $7.1\times10^{-6}$ & $1.0\times10^{-1}$ & $0.0089$ & $1.0\times10^{3\dagger}$ \\
+        Poisson, exposure & negative binomial & $1.3\times10^{-4}$ & $8.7\times10^{-2}$ & $0.0063$ & $4.9\times10^{2\dagger}$ \\
+        binomial, trials & beta-binomial & $3.3\times10^{-5}$ & $1.0\times10^{-1}$ & $0.0133$ & $1.3\times10^{4\dagger}$ \\
+        matrix-variate & matrix-$t$ & $4.7\times10^{-5}$ & $1.4\times10^{0\phantom{-}}$ & $0.0306$ & $3\times10^{6\ddagger}$ \\
+        multinomial, trials & Dirichlet-multinomial & $1.0\times10^{-4}$ & $8.9\times10^{-2}$ & $0.0082$ & $5.9\times10^{3\dagger}$ \\
+        plume survey & negative binomial & $1.2\times10^{-4}$ & $8.7\times10^{-2}$ & $0.0044$ & $3.7\times10^{2\dagger}$ \\
+        MIMO pilots & complex $t$ & $4.2\times10^{-5}$ & $1.6\times10^{0\phantom{-}}$ & $0.1465$ & $9\times10^{7\ddagger}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The exact column spans a factor of eighteen across members and tracks the last column
+of Table~\ref{tab:catalogue} rather than anything about the action: members with a
+constant $c(\mathcal{F})$ sit at $10^{-5}$ seconds, those needing a series or a support
+sum at $10^{-4}$. At $N = 2000$ the nested estimator has still not reached $10^{-2}$
+nats in four of the eight members, at three to four orders of magnitude more
+wall-clock time.
+
+The fixed-budget column does not span anything comparable --- six of its eight entries
+lie between $8.7\times10^{-2}$ and $1.0\times10^{-1}$ seconds --- and that
+near-constancy is an artefact rather than a finding, since the Monte Carlo cost at a
+fixed $N$ is set by that choice. The last column removes the artefact by fixing the
+accuracy instead. It was obtained by measuring the estimator's bias and its standard
+deviation separately at each rung of a geometric ladder in $N = M$, fitting each
+against $N$, and solving for the sample size at which the two combine to $10^{-3}$
+nats; the fitted standard-deviation exponents lie between $-0.47$ and $-0.66$ against
+the $-1/2$ that theory gives, and holding out the top rung predicts its standard
+deviation to within nine per cent, so the laws being extrapolated are the right ones.
+Wall clock is then extrapolated with the exponent the algorithm guarantees, $N M$ being
+quadratic in $N$, rather than with a fitted one, because in the two multivariate
+members the affordable range is dominated by per-sample overhead and a fitted slope of
+$1.1$ would understate the cost by orders of magnitude.
+
+Fixing the accuracy changes the picture in three ways. The column now spans a factor
+of $2.6\times10^{5}$, from $3.7\times10^{2}$ seconds per action to $9\times10^{7}$,
+where the fixed-budget column spanned fifteen per cent, so the members differ
+enormously in how hard they are to estimate and the fixed-budget column concealed it.
+The absolute figures are severe: the cheapest member needs six minutes of Monte Carlo
+per action to match an exact evaluation costing $1.2\times10^{-4}$ seconds, and five of
+the eight need more than an hour. And the ordering is not the ordering of the exact
+column: the binomial member has the third-cheapest exact acquisition and the
+third-dearest matched-accuracy cost, because what governs the latter is the variance of
+the log-likelihood ratio rather than the cost of one evaluation. Six of the eight
+entries are lower bounds, so the true costs are higher than shown, and for the two
+multivariate members the target lies about $10^{3}$ and $8\times10^{3}$ times beyond
+the measured ladder, making their entries order-of-magnitude statements rather than
+figures. Both compound two causes: each likelihood evaluation is a multivariate
+density, and the strongest actions carry enough information that the inner estimator is
+outside its asymptotic regime, as Section~\ref{sec:mem_complex} sets out. The honest
+summary is therefore not a ratio but a statement about where the difficulty lies: the
+price of estimating the marginal by nesting is highest exactly where the action is most
+informative, which is where a sensing system wants to operate.
+
+% =====================================================================
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Patterns across the catalogue}
+\label{sec:discussion_patterns}
+
+Five patterns recur across the member benchmarks, and they are worth separating from
+the individual tables because none of them is visible in one member alone.
+
+\emph{The criteria in use differ less than the literature's attention to them
+suggests, and the differences that exist follow the candidate set rather than the
+model.} Maximum entropy sampling is worse than expected information gain in five of
+the six synthetic members, by $0.07$ to $0.22$ nats per held-out observation, and
+directionally worse in the sixth without resolving. Predictive variance behaves the
+same way, and posterior sampling is last or near-last everywhere, as it should be,
+maximising expected reward rather than information. But this does not divide the
+catalogue into a half where criteria separate and a half where they do not. The
+separation is largest in the $\nu$-members, whose range of $A$ over the candidate set
+is $2.8$ to $6.1$ nats against $0.3$ to $0.5$ for the two synthetic $\chi$-members, and yet the
+matrix-variate member is a $\chi$-action and separates by $0.221 \pm 0.147$ nats all
+the same, because $A$ is free of the action in the $\chi$ coordinate but not of the
+prior. The usable test is the narrow one: where $A$ is constant on the candidate set
+actually being ranked, no dispersion-based criterion can beat another and one should
+take the cheapest, and $A$ is constant only when a single posterior is being ranked.
+
+\emph{The largest single effect measured anywhere is not a difference between criteria
+but a difference between two coordinates for one criterion.} In its natural coordinate
+local $D$-optimality fails outright in the three discrete $\nu$-members, by $0.33$ to
+$0.46$ nats, committing to one channel and abandoning the rest; computed in the
+variance-stabilising coordinate the same criterion is indistinguishable from exact
+information gain in every member of the catalogue, at up to eighty times lower decision
+cost, and is nominally the best policy in three of them. The two coordinates agree exactly where
+the variance function is already constant. What looks like a failure of a classical
+criterion is a failure to state which coordinate it is computed in.
+
+\emph{An exact criterion is often not worth its cost, and the catalogue says where.}
+In all eight benchmarks, local $D$-optimality in the variance-stabilising coordinate is
+statistically indistinguishable from exact expected information gain, at cost ratios
+from a factor of one and a half in the Gaussian member to eighty in the plume survey,
+and in one member --- the gamma with a shape action --- three cheaper criteria reproduce
+its decision at every round of every environment. Against that, the exact criterion is
+never significantly \emph{worse} than anything except in the two studies where cost
+normalisation is the operative question, so it remains the right reference. The
+practical recommendation that survives is: compute the exact criterion once to
+validate a cheap surrogate on the candidate set at hand, then deploy the surrogate.
+
+\emph{Budget accounting can matter more than criterion choice by an order of
+magnitude, and which case one is in is checkable in advance.}
+Corollary~\ref{cor:splitting} predicts, before any simulation, that cost-normalising a
+greedy rule is worth nothing in the plume survey and a great deal in the pilot study,
+and the measured values are $+0.001 \pm 0.012$ and $1.961 \pm 0.193$ nats. The
+condition is a property of the sensing action and the budget --- whether the parameter
+has more $\chi$-directions than the budget has measurements --- rather than of the
+criterion.
+
+\emph{Non-membership is not by itself expensive.} The comparison in
+Section~\ref{sec:mem_poisson} against a published grid-belief method is the one place
+where the class is put next to something genuinely outside it, and on cost per decision
+it does not win: an enumerative belief over a small state space costs about what a
+closed form costs. What the closed form buys is independence from the size of that
+belief, which is a scaling statement rather than a constant-factor one, and which
+matters in three dimensions and not in two.
+
+\subsection{Boundary of the class}
+\label{sec:discussion_limits}
+
+Two limits delimit the catalogue, one external and one internal.
+
+The external limit is the existence of \eqref{eq:conjugate_predictive}, and the
+distinction is sharper than it appears: between an \emph{analytic conditional} and an
+\emph{analytic marginal}. Many widely used models admit conjugate conditional updates
+while leaving the marginal in \eqref{eq:predictive} intractable, and fall outside this
+treatment: generalised linear models with a canonical link, whose conjugate priors are
+available formally but without a tractable normalising constant
+\citep{chen2003conjugate}; heteroscedastic Gaussian processes, which achieve
+input-dependent aleatoric variance at the cost of a predictive that is no longer closed
+form \citep{goldberg1997regression, kersting2007most}; P\'olya-gamma augmentation,
+which is conditionally conjugate only \citep{polson2013bayesian}; and Bayesian
+nonparametric regression, where the predictive requires sampling. Excluding these is a
+genuine restriction: the analytic route buys its convenience by giving up model
+flexibility.
+
+The internal limit needs stating carefully, because the obvious version of it is false.
+Coupling across actions, so that an observation at $u$ sharpens the predictive at $u'$,
+requires the action to enter through a shared parameter; an action-dependent aleatoric
+term requires the action to enter the dispersion of the conditional law. It is tempting
+to conclude that no sensing action does both, and a construction just outside the
+catalogue refutes that: take the Gaussian of Section~\ref{sec:mem_gaussian} with the
+measurement configuration held fixed and let the action instead choose how many
+replicate readings to average, so that the conditional variance is $(n(u)\tau)^{-1}$.
+That map is coupled across inputs through the shared coefficient vector, its aleatoric
+term is $b/\{(a-1)n(u)\}$, and conjugacy is intact throughout.
+
+What is true is narrower. That construction controls its aleatoric term through an
+\emph{effective sample size}, which is what a $\nu$-action is: replication rescales the
+conditional variance without changing its functional dependence on the input, so
+conditional on the action the noise remains homoscedastic. A sensing action that makes
+the \emph{form} of the conditional dispersion depend on the input, which is
+heteroscedasticity proper, is what destroys conjugacy. Placing a smoothness prior over
+the rate function $\lambda(u)$ of \eqref{eq:m2_model} does exactly that and returns the
+model to the intractable-marginal category. The analytically tractable corner of this
+action space therefore admits coupling and it admits control of the noise \emph{level},
+but not control of the noise \emph{shape}, and it remains closer to an allocation
+problem over weakly coupled channels than to surrogate-based optimisation over a
+continuum. That an action influencing uncertainty behaves differently from one that
+does not is a recurring discovery under several names --- the dual effect in stochastic
+control \citep{bar1974dual}, action-dependent noise in bandits
+\citep{kirschner2018information}, heteroscedastic Bayesian optimisation
+\citep{griffiths2019heteroscedastic} --- and the catalogue's two coordinates sit on
+opposite sides of it.
+
+\subsection{Other routes to a cheap predictive}
+\label{sec:discussion_alternatives}
+
+Conjugacy is sufficient for the cost separation of \eqref{eq:cost} and it is not
+necessary, so it is worth recording what else could serve.
+
+Mixtures of conjugate priors are the least disruptive extension. For a prior
+$\sum_{k} w_{k} p_{k}(\theta)$ with each component conjugate, the posterior is a
+mixture over the same components with reweighted weights, so the predictive is a finite
+mixture of the predictives catalogued above, and by the density result of
+\citet{dalal1983approximating} any prior may be approximated arbitrarily closely by
+such a mixture. The aleatoric term $A(u)$ stays closed form, being a weighted average
+of component entropies, and only the predictive entropy needs work: for the discrete
+members that work is a sum over the same support the member already sums over, and for
+the continuous members it is a one-dimensional quadrature. The quadrature is why this
+is not developed here, since it reintroduces an approximation whose error would have to
+be propagated into the decisions being compared.
+
+More broadly, an analytic marginal is a stronger requirement than a cheap one. Where
+the predictive requires marginalising a fixed low-dimensional quantity rather than the
+whole parameter, it is cheap without being closed form: for a latent-Gaussian model
+with a factorised likelihood the predictive is a one-dimensional integral whatever the
+dimension of $\theta$, and Gauss--Hermite quadrature evaluates it and its entropy at a
+cost that does not grow with the data. Organising acquisition cost by the dimension of
+the required marginalisation, with the class here as the zero-dimensional case, would
+be a more general statement than the one made in this paper, and it would need its own
+treatment of when the quadrature error changes a decision.
+
+Two routes dispense with the parameter posterior altogether: amortised predictive
+models such as neural processes and prior-data-fitted networks, which produce a
+predictive density in one forward pass but no calibrated parameter posterior; and the
+martingale posterior of \citet{fong2023martingale}, which specifies the one-step-ahead
+predictive sequence and induces a parameter posterior from it rather than the reverse.
+Neither is adopted here, for a reason specific to the criteria compared. The predictive
+entropy is a functional of the predictive alone and stays cheap, but the expected
+conditional entropy $A(u)$ averages $\ent{p(y \given \theta, u)}$ over the parameter
+posterior, so without a closed form for that posterior it must be sampled. Maximum
+entropy sampling is therefore the criterion that survives leaving the conjugate class
+and expected information gain is the one that does not, which is the reverse of the
+asymmetry inside the class, where Section~\ref{sec:mem_poisson} finds the information
+gain to need one series and the predictive entropy two.
+
+\subsection{Limits of the comparison}
+\label{sec:discussion_scope}
+
+Four features of these benchmarks bound what they establish, and they should be read
+alongside every table above.
+
+The channels are independent, so no measurement on one sharpens the predictive on
+another and the sequential problem is pure allocation. That is the regime
+Section~\ref{sec:discussion_limits} argues this class naturally occupies, but it is not
+a surrogate-modelling problem and the results should not be transferred to one.
+
+The evaluation set weights every channel and action equally, and a different weighting
+would favour a different criterion, which is precisely the argument for
+prediction-oriented criteria \citep{smith2023prediction}. Nothing here settles which
+criterion an application should adopt; that depends on the distribution of predictions
+one intends to make, and of the criteria compared only the prediction-oriented one
+takes that distribution as an input.
+
+The separations between criteria are small, $0.07$ to $0.22$ nats per observation on a
+budget of twenty-five measurements over four to six channels, and are established by
+the consistency of their sign across environments rather than by the size of any one of
+them. The two exceptions are an order of magnitude larger and both concern something
+other than criterion choice: the coordinate effect of Section~\ref{sec:class_dopt} and
+the cost normalisation of Corollary~\ref{cor:splitting}.
+
+Finally, the benchmarks vary the criterion and hold the posterior representation fixed
+within each member. Comparing against a specific approximate inference scheme on a
+non-conjugate model would be a comparison of inference machinery rather than of
+criteria; the one place where that is attempted, Benchmark~3 of
+Section~\ref{sec:mem_poisson}, is also the place where the class comes off worst on
+cost, which is the appropriate warning about how much the rest of the comparison
+establishes.
+
+\subsection{Outlook}
+\label{sec:discussion_outlook}
+
+Two things seem worth doing next. The obvious one is to fill the gaps in the roster.
+There is no member with a genuinely bounded continuous observation: the natural
+candidate is a beta likelihood on $[0,1]$ with an action-controlled precision, but the
+beta family admits no conjugate prior in a form that leaves
+\eqref{eq:conjugate_predictive} tractable, so no action on it yields an analytic
+marginal, and the compound gamma of Section~\ref{sec:mem_gamma} is bounded below only.
+The Sichel member of Section~\ref{sec:mem_sichel} is catalogued but not exercised, and
+several rows --- the matrix-variate and the multinomial in particular --- are thinner on
+literature than on mathematics, which may mean they are genuinely under-used or may
+mean the relevant work is published under vocabulary we did not search.
+
+The less obvious one is the open direction that the internal limit forecloses. A
+sensing action that is both coupled across inputs and able to control the shape rather
+than the level of the conditional dispersion would give a surrogate model with
+genuinely action-dependent noise, and no conjugate construction in this catalogue
+supplies one. Whether that is an accident of the families collected here or a
+structural obstruction is not settled by this paper.
+
+% =====================================================================
+
+%% The Appendices part is started with the command \appendix;
+%% appendix sections are then done as normal sections
+\appendix
+\section{Derivations for the catalogued members}
+\label{appx:derivations}
+
+Sections~\ref{sec:mem_gaussian} and~\ref{sec:mem_poisson} give their closed forms in
+full. This appendix supplies the remaining rows of Table~\ref{tab:catalogue} in the
+same notation, together with the arrangement in which each should be evaluated.
+
+\subsection{Matrix-variate observations}
+\label{appx:matrix}
+
+A matrix-normal likelihood with a matrix-normal-inverse-Wishart prior gives a
+multivariate Student-$t$ predictive with $\nu - d + 1$ degrees of freedom and scale
+$\Psi(1 + g(u))/(\nu - d + 1)$. The action enters through the \emph{same scalar}
+leverage $g(u)$ whatever the number of outputs $d$, so \eqref{eq:m1_eig} carries over
+with $d$ entering only through constants, and $A$ stays free of the action because
+$\Ex{p(\Sigma \given \mathcal{D})}{\ln\det\Sigma}$ does not involve $u$. This is why
+the member is a $\chi$-action rather than a further coordinate. Its range of $A$ over
+$\mathcal{S}$ is $0.30$ nats, arising entirely from differences between channels.
+
+\subsection{Complex observations}
+\label{appx:complex}
+
+For the circularly symmetric complex Gaussian of Section~\ref{sec:mem_complex},
+marginalising $B$ leaves $\CN(M^{\Hermitian}\varphi, c\,\Sigma)$ with $c = 1 + g(u)$
+and the same scalar leverage $g(u) = \varphi^{\Hermitian}\Lambda^{-1}\varphi$.
+Marginalising $\Sigma$ and using
+$\det(\Psi + vv^{\Hermitian}/c) = \det\Psi\,(1 + v^{\Hermitian}\Psi^{-1}v/c)$ gives a
+complex multivariate $t$ with $\nu' = \nu - d + 1$ degrees of freedom and scale
+$c\Psi$,
+%
+\begin{equation}
+    \label{eq:complex_predictive}
+    p(y \given u, \mathcal{D}) = \frac{\Gamma(\nu' + d)}
+        {\Gamma(\nu') \, \pi^{d} \det(c\Psi)}
+        \Big(1 + (y - \mu)^{\Hermitian} (c\Psi)^{-1} (y - \mu)\Big)^{-(\nu' + d)} \,,
+\end{equation}
+%
+whose scale, unlike the real case, is not divided by the degrees of freedom. Writing
+$y = \mu + L w / \sqrt{G}$ with $w \sim \CN(0, I)$ and $G \sim \mathcal{G}(\nu', 1)$
+gives $\Ex{}{\ln(1 + z^{\Hermitian}z)} = \psi(\nu' + d) - \psi(\nu')$, since
+$w^{\Hermitian}w \sim \mathcal{G}(d, 1)$ and the two gammas add, so
+%
+\begin{equation}
+    \label{eq:complex_entropies}
+    \begin{aligned}
+    \ent{p(y \given u, \mathcal{D})} &= d \ln \pi + \ln\det(c\Psi)
+        + \ln\Gamma(\nu') - \ln\Gamma(\nu' + d)
+        + (\nu' + d)\big[\psi(\nu' + d) - \psi(\nu')\big] \,, \\
+    A &= d \ln(\pi e) + \ln\det\Psi - \sum_{i=0}^{d-1} \psi(\nu - i) \,.
+    \end{aligned}
+\end{equation}
+%
+The aleatoric term is free of $u$, as a $\chi$-action requires. Two differences from
+the real member are easy to get wrong and both are caught by the correctness gate: the
+complex log-determinant identity carries no $d\ln 2$ and its digamma arguments are not
+halved, and the complex entropy has no factor of one half. Using the real identities
+makes the information gain negative.
+
+\subsection{Binomial with a trial-count action}
+\label{appx:binomial}
+
+With $\varsigma = \alpha + \beta$, the tower property applied to the binomial
+coefficient avoids a double sum,
+%
+\begin{equation}
+    \label{eq:bb_A}
+    A(u) = -\Ex{p(y \given u, \mathcal{D})}{\ln \binom{n}{y}}
+        - n \frac{\alpha}{\varsigma}\big(\psi(\alpha + 1) - \psi(\varsigma + 1)\big)
+        - n \frac{\beta}{\varsigma}\big(\psi(\beta + 1) - \psi(\varsigma + 1)\big) \,,
+\end{equation}
+%
+and the expected information gain is a finite sum of beta divergences,
+%
+\begin{equation}
+    \label{eq:bb_eig}
+    I(\theta; y \given u) = \sum_{y=0}^{n(u)} p(y \given u, \mathcal{D})
+        \, \KL{\Bet(\alpha + y, \beta + n - y)}{\Bet(\alpha, \beta)} \,.
+\end{equation}
+%
+The variance decomposition is
+%
+\begin{equation}
+    \label{eq:bb_var}
+    \Var{p(y \given u,\mathcal{D})}{y}
+    = \underbrace{n \bar{p}(1-\bar{p}) \frac{\varsigma}{\varsigma+1}}_{\text{aleatoric}}
+    + \underbrace{n^{2} \frac{\bar{p}(1-\bar{p})}{\varsigma+1}}_{\text{epistemic}} \,,
+    \qquad \bar{p} = \frac{\alpha}{\varsigma} \,,
+\end{equation}
+%
+of degrees one and two in $n(u)$, which is Proposition~\ref{prop:degree_gap} in this
+member.
+
+\subsection{Multinomial with a trial-count action}
+\label{appx:multinomial}
+
+Every quantity is a finite sum over the compositions of $n(u)$ into $K$ parts, and the
+variance decomposition is
+%
+\begin{equation}
+    \label{eq:dm_var}
+    \Var{p(y \given u,\mathcal{D})}{y}
+    = \underbrace{n \frac{\varsigma}{\varsigma+1}\big[\mathrm{diag}(\bar{p}) - \bar{p}\bar{p}^{\top}\big]}_{\text{aleatoric}}
+    + \underbrace{\frac{n^{2}}{\varsigma+1}\big[\mathrm{diag}(\bar{p}) - \bar{p}\bar{p}^{\top}\big]}_{\text{epistemic}} \,,
+\end{equation}
+%
+again of degrees one and two. The cost of exactness is visible here as nowhere else in
+the class: the sum has $\binom{n + K - 1}{K - 1}$ terms and grows combinatorially when
+categories and trials grow together, which is the second term of \eqref{eq:cost}
+dominating the first.
+
+\section{Reproducibility}
+\label{app:repro}
+
+The studies are implemented as one module per member, each exposing a common interface
+for the predictive, the criteria of Section~\ref{sec:criteria}, and samplers so that
+the model-agnostic baselines can treat any member as a black box. Every study runs a
+correctness gate before producing results, verifying the identity
+$\mathrm{EIG} = H - A$ to machine precision and the bias-corrected
+nested-Monte-Carlo estimator in aggregate across the action grid, and aborts if either
+fails. Environments, the observation trace of every policy, the per-action acquisition
+values and the sequential scores are written to disk, so any reported figure can be
+regenerated or audited without rerunning the samplers. All results use fixed seeds,
+and every policy within a study sees the same environments, the same observation noise
+stream and the same held-out evaluation set.
+
+The two physical studies illustrate how little the interface has to be extended to
+accommodate a real problem. The plume survey of Section~\ref{sec:mem_poisson}
+subclasses the Poisson member and overrides four methods --- the exposure, the action
+grid, the measurement cost and the environment --- and the pilot study of
+Section~\ref{sec:mem_complex} subclasses the complex member and overrides the same
+four. Both inherit every closed form unchanged.
+
+Neither simulator is imported by the main code, because both pin versions of
+\texttt{numpy}, \texttt{scipy} and \texttt{tensorflow} that are incompatible with the
+rest of it, and Sionna from version~1.0 additionally pins a ray-tracing stack. Each is
+driven by a script in its own virtual environment that writes a table which the study
+then reads: \texttt{experiments/otto\_generate.py} for the plume attenuation and
+\texttt{experiments/sionna\_generate.py} for the channel ensemble and its spatial
+covariance. Benchmark~3 of Section~\ref{sec:mem_poisson} follows the same pattern:
+\texttt{experiments/otto\_criteria.py} runs both policies inside the source-tracking
+simulator and writes the cost, scaling, agreement and episode tables that the study
+then reads. Sionna's ray tracer is unused and its import is stubbed rather than the
+installed package edited, which leaves the channel models untouched. Each table is
+checked against an independent quantity when it is loaded, so a stale or mismatched
+file cannot pass silently: the plume attenuation against the analytic two-dimensional
+kernel, and the spatial covariance against the channel ensemble it claims to
+summarise.
+
+The complex member carries its own verification burden, since it is the one member
+whose closed forms are derived here rather than transcribed. Beyond the correctness
+gate, the complex log-determinant identity, the aleatoric entropy and the predictive
+entropy were each checked against Monte Carlo, and the predictive density was
+integrated numerically at $d = 1$ to confirm that it normalises to one.
+
+%%
+%% elsarticle-num-names (not elsarticle-num): still numbered, but it carries the
+%% author fields that \citet needs. With plain elsarticle-num, every \citet in
+%% the text renders as "(author?)".
+\bibliographystyle{elsarticle-num-names}
+\bibliography{references}
+
+\end{document}

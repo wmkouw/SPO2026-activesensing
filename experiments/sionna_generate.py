@@ -1,0 +1,140 @@
+"""Generate MIMO channel data from Sionna's 3GPP TR 38.901 channel models.
+
+Sionna is NVIDIA's link-level simulation library and ships the clustered delay line models
+of 3GPP TR 38.901. This script uses them to produce the two artefacts the pilot-design
+study consumes, so that neither the channel ensemble nor its spatial correlation is
+invented here.
+
+    cdl_channels.csv     realisations of the narrowband channel matrix ``H`` in
+                         ``C^{d x p}``, ``d`` receive and ``p`` transmit antennas, one row
+                         per realisation with real parts followed by imaginary parts
+
+    cdl_covariance.csv   the transmit-side spatial covariance ``R = E[H^H H] / d``
+                         of that ensemble, which the study uses to set the prior over the
+                         channel rather than assuming an isotropic one. This matrix is the
+                         reason the design matters at all: with an isotropic prior every
+                         unit-norm pilot has the same leverage and no criterion can
+                         prefer one beam to another.
+
+It is run in a separate virtual environment, because Sionna pins TensorFlow and, from
+version 1.0, a ray-tracing stack built on Mitsuba and Dr.Jit; nothing in ``cpv`` or
+``experiments`` imports it.
+
+Version note. Sionna 0.19 imports ``sionna.rt`` from its top-level ``__init__``, and that
+import fails on a machine without the LLVM shared library that Dr.Jit needs. The ray
+tracer is not used here, so a stub is placed in ``sys.modules`` before importing Sionna.
+This leaves the channel models untouched; it only prevents an unused subpackage from being
+loaded. The alternative, editing the installed package, would be worse.
+
+Usage, from the repository root, with a virtual environment that has Sionna installed:
+
+    <venv>/python tools/sionna_generate.py --out experiments/exp9-mimo-pilots/data
+"""
+
+import argparse
+import os
+import sys
+import types
+
+import numpy as np
+
+
+def _import_sionna():
+    """Import Sionna's channel models without pulling in the ray tracer."""
+    sys.modules.setdefault("sionna.rt", types.ModuleType("sionna.rt"))
+    import sionna
+    from sionna.channel import cir_to_ofdm_channel, subcarrier_frequencies
+    from sionna.channel.tr38901 import CDL, AntennaArray
+    return sionna, CDL, AntennaArray, cir_to_ofdm_channel, subcarrier_frequencies
+
+
+def channel_matrices(model, n, p, d, carrier, delay_spread, speed, seed):
+    """``n`` narrowband channel matrices of shape ``(d, p)`` from a CDL model.
+
+    A single subcarrier is evaluated, so the result is the flat-fading channel that a
+    narrowband pilot sees. The per-realisation power normalisation of
+    ``cir_to_ofdm_channel`` is used, which fixes the overall scale and leaves the spatial
+    structure, which is what this study depends on, to the model.
+    """
+    import tensorflow as tf
+    sionna, CDL, AntennaArray, cir_to_ofdm, subcarrier_freqs = _import_sionna()
+    tf.random.set_seed(seed)
+
+    ut = AntennaArray(num_rows=1, num_cols=p, polarization="single",
+                      polarization_type="V", antenna_pattern="38.901",
+                      carrier_frequency=carrier)
+    bs = AntennaArray(num_rows=1, num_cols=d, polarization="single",
+                      polarization_type="V", antenna_pattern="38.901",
+                      carrier_frequency=carrier)
+    cdl = CDL(model=model, delay_spread=delay_spread, carrier_frequency=carrier,
+              ut_array=ut, bs_array=bs, direction="uplink",
+              min_speed=0.0, max_speed=speed)
+    a, tau = cdl(batch_size=int(n), num_time_steps=1, sampling_frequency=1e6)
+    freqs = subcarrier_freqs(num_subcarriers=1, subcarrier_spacing=30e3)
+    h = cir_to_ofdm(freqs, a, tau, normalize=True).numpy()
+    # [batch, num_rx, num_rx_ant, num_tx, num_tx_ant, num_time, num_subcarriers]
+    H = h[:, 0, :, 0, :, 0, 0]
+    if H.shape[1:] != (d, p):
+        raise ValueError("expected ({}, {}) channel matrices, got {}".format(
+            d, p, H.shape[1:]))
+    return np.asarray(H, dtype=np.complex128)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--model", default="C", help="CDL model letter, A to E")
+    ap.add_argument("--realisations", type=int, default=400)
+    ap.add_argument("--tx", type=int, default=4, help="transmit antennas, p")
+    ap.add_argument("--rx", type=int, default=2, help="receive antennas, d")
+    ap.add_argument("--carrier", type=float, default=3.5e9)
+    ap.add_argument("--delay-spread", type=float, default=100e-9)
+    ap.add_argument("--speed", type=float, default=0.0)
+    ap.add_argument("--seed", type=int, default=0)
+    a = ap.parse_args(argv)
+
+    os.makedirs(a.out, exist_ok=True)
+    H = channel_matrices(a.model, a.realisations, a.tx, a.rx, a.carrier,
+                         a.delay_spread, a.speed, a.seed)
+    n, d, p = H.shape
+
+    meta = ("# generated by tools/sionna_generate.py from Sionna's 3GPP TR 38.901 models\n"
+            "# model=CDL-{} tx={} rx={} carrier_hz={:g} delay_spread_s={:g} speed_ms={:g}"
+            " realisations={} seed={}\n".format(
+                a.model, p, d, a.carrier, a.delay_spread, a.speed, n, a.seed))
+
+    path = os.path.join(a.out, "cdl_channels.csv")
+    cols = (["re_{}_{}".format(i, j) for i in range(d) for j in range(p)]
+            + ["im_{}_{}".format(i, j) for i in range(d) for j in range(p)])
+    with open(path, "w") as fh:
+        fh.write(meta)
+        fh.write(",".join(cols) + "\n")
+        for k in range(n):
+            row = np.concatenate([H[k].real.ravel(), H[k].imag.ravel()])
+            fh.write(",".join("{:.10g}".format(v) for v in row) + "\n")
+    print("wrote", path)
+
+    # Transmit-side spatial covariance, averaged over realisations and receive antennas.
+    R = np.zeros((p, p), dtype=np.complex128)
+    for k in range(n):
+        R += np.conj(H[k]).T @ H[k]
+    R /= (n * d)
+    path = os.path.join(a.out, "cdl_covariance.csv")
+    with open(path, "w") as fh:
+        fh.write(meta)
+        fh.write("# transmit-side spatial covariance R = E[H^H H] / d, "
+                 "real block then imaginary block\n")
+        fh.write(",".join("c{}".format(j) for j in range(p)) + "\n")
+        for M in (R.real, R.imag):
+            for i in range(p):
+                fh.write(",".join("{:.10g}".format(v) for v in M[i]) + "\n")
+    print("wrote", path)
+
+    w = np.linalg.eigvalsh(R)[::-1]
+    print("spatial covariance eigenvalues:", " ".join("{:.4g}".format(v) for v in w))
+    print("condition number: {:.4g}".format(w[0] / max(w[-1], 1e-300)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

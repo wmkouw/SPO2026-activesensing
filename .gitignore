@@ -1,0 +1,11 @@
+# local folders
+notes/
+archive/
+
+# latex
+*.bbl
+*.aux
+*.blg
+*.log
+*.synctex.gz
+*.spl

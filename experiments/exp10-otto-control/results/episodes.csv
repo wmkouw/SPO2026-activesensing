@@ -1,0 +1,3 @@
+policy,n_episodes,steps_mean,steps_median,found_frac
+infotaxis,30,33.8,28.5,1
+entrotaxis,30,173.9,66.5,0.6333333333

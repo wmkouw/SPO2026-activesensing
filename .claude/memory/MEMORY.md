@@ -1,0 +1,5 @@
+- [Paper thesis is cheapness, not criterion choice](paper-thesis-is-cheapness-not-criterion-choice.md) — the SPO draft headlines the wrong one of its two properties; every simplification call depends on this.
+- [Cheapness thesis novelty boundary](cheapness-thesis-novelty-boundary.md) — what is and is not novel in P1; the plain version is textbook, so pitch systematisation plus measurement.
+- [No subtitles in paper titles](no-subtitles-in-paper-titles.md) — colon-subtitle titles are rejected; propose single-clause ones.
+- [Paper vocabulary is active sensing](paper-vocabulary-is-active-sensing.md) — "design map" is retired; the paper speaks of sensing actions.
+- [Closed-form cheapness claim was narrowed](closed-form-cheapness-claim-was-narrowed.md) — a grid belief is not expensive; the surviving claim is about scaling, not closed forms.
